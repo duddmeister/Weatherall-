@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CM_PER_IN, type Unit } from '../lib/units';
 
-export type LabelKind = 'tick' | 'you' | 'ref';
+export type LabelKind = 'tick' | 'you' | 'ref' | 'note';
 /** Where a label sits relative to its point: centred on it, or clear of it to the left or right. */
 export type Anchor = 'c' | 'l' | 'r';
 

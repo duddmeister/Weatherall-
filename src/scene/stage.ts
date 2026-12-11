@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Guides } from './guides';
+import { buildProp, propById, type Prop } from './props';
 import { makeSkinBump } from './skin';
+import { len, type Unit } from '../lib/units';
 
 /** What must stay in frame, and from where the view starts. */
 export interface Frame {
@@ -13,6 +15,10 @@ export interface Frame {
   padTop?: number;
   /** Depth of the point to look at, when it is not on the z = 0 plane. */
   cz?: number;
+  /** Height at which an object put beside the models for scale should stand. */
+  floor?: number;
+  /** The middle of the person's own model: where a real-size view starts when not everything fits. */
+  focus?: [number, number];
   azimuth: number;
   polar: number;
 }
@@ -69,6 +75,13 @@ export class Stage {
   private readonly raycaster = new THREE.Raycaster();
 
   private exhibit: Exhibit | null = null;
+  /** An everyday object standing beside the models for scale, and the plinth that lifts it to their level. */
+  private prop: { info: Prop; group: THREE.Group; unit: Unit } | null = null;
+  private readonly plinth: THREE.Mesh;
+  /** Screen pixels per centimetre when the view is locked to real size, or null when it fits to the canvas. */
+  private trueScale: number | null = null;
+  /** How far the real-size view has been dragged, in cm across and up the screen. */
+  private readonly pan = new THREE.Vector2();
   private seenRevision = -1;
   private seenView = '';
   private snap = true;
@@ -173,6 +186,11 @@ export class Stage {
       disc: new THREE.CylinderGeometry(1, 1, 1, 64),
     };
 
+    this.plinth = new THREE.Mesh(this.kit.disc, new THREE.MeshStandardMaterial({ color: 0x8a949c, roughness: 0.6 }));
+    this.plinth.castShadow = true;
+    this.plinth.visible = false;
+    this.scene.add(this.plinth);
+
     this.guides = new Guides(labelHost);
     this.scene.add(this.guides.object);
 
@@ -208,6 +226,33 @@ export class Stage {
     this.wake();
   }
 
+  /** Stand an everyday object beside the models, or take it away with null. */
+  setProp(id: string | null, unit: Unit): void {
+    const info = propById(id);
+    if (this.prop && info && this.prop.info.id === info.id) {
+      if (this.prop.unit === unit) return;
+      this.prop.unit = unit;
+    } else {
+      if (this.prop) this.scene.remove(this.prop.group);
+      this.prop = info ? { info, group: buildProp(info.id), unit } : null;
+      if (this.prop) this.scene.add(this.prop.group);
+    }
+    this.seenRevision = -1;
+    this.wake();
+  }
+
+  /**
+   * Lock the view to real size, given how many screen pixels make a centimetre,
+   * or pass null to go back to fitting everything on the canvas.
+   */
+  setTrueScale(pixelsPerCm: number | null): void {
+    if (pixelsPerCm === this.trueScale) return;
+    this.trueScale = pixelsPerCm;
+    this.pan.set(0, 0);
+    this.frameCamera();
+    this.wake();
+  }
+
   setGuides(visible: boolean): void {
     this.guides.setVisible(visible);
     this.wake();
@@ -216,6 +261,7 @@ export class Stage {
   resetView(): void {
     this.orbit.az = this.orbit.pol = 0;
     this.orbit.zoom = 1;
+    this.pan.set(0, 0);
     this.wake();
   }
 
@@ -233,17 +279,62 @@ export class Stage {
     requestAnimationFrame(this.tick);
   }
 
-  private frameCamera(): void {
+  /** The exhibit's frame, widened to take in the scale object when there is one, which this also places. */
+  private framed(): Frame | null {
     const f = this.exhibit?.frame();
+    if (!f) return null;
+    const p = this.prop;
+    this.plinth.visible = false;
+    if (!p) return f;
+    // Value labels sit outside the models in some views; leave them room.
+    const gap = f.padX > 0 ? 3.4 : 1.6;
+    const floor = f.floor ?? 0;
+    const x = f.box.cx + f.box.w / 2 + gap + p.info.width / 2;
+    p.group.position.set(x, floor, f.cz ?? 0);
+    if (floor > 0.3) {
+      // Lift it to the level the models are measured from, so heights compare directly.
+      const r = Math.max(1.3, p.info.width * 0.42);
+      this.plinth.visible = true;
+      this.plinth.scale.set(r, floor, r);
+      this.plinth.position.set(x, floor / 2, f.cz ?? 0);
+    }
+    const bottom = f.box.cy - f.box.h / 2;
+    const top = Math.max(f.box.cy + f.box.h / 2, floor + p.info.height + 1.4);
+    const extra = gap + p.info.width + 0.8;
+    return {
+      ...f,
+      box: { cx: f.box.cx + extra / 2, cy: (bottom + top) / 2, w: f.box.w + extra, h: top - bottom },
+    };
+  }
+
+  private frameCamera(): void {
+    const f = this.framed();
     if (!f) return;
     const padTop = PAD.top + (f.padTop ?? 0);
     const usableH = Math.max(80, this.height - padTop - PAD.bottom);
     const usableW = Math.max(80, this.width - (PAD.side + f.padX) * 2);
     const spanH = f.box.h * (this.height / usableH);
     const spanW = (f.box.w * (this.width / usableW)) / (this.width / this.height);
-    this.goal.az = f.azimuth;
-    this.goal.pol = f.polar;
-    this.goal.span = Math.max(spanH, spanW) * 1.03;
+    if (this.trueScale) {
+      // Real size: a fixed number of pixels to the centimetre, seen square-on so nothing is foreshortened.
+      this.goal.az = 0;
+      this.goal.pol = f.polar < 0.6 ? 0.02 : Math.PI / 2 - 0.001;
+      this.goal.span = this.height / this.trueScale;
+      // When it does not all fit, start on the person's own model instead of the gap between the two.
+      const wide = f.box.w > (usableW / this.trueScale) * 1.02;
+      const tall = f.box.h > (usableH / this.trueScale) * 1.02;
+      this.goal.target.set(
+        wide && f.focus ? f.focus[0] : f.box.cx,
+        tall && f.focus ? f.focus[1] : f.box.cy,
+        f.cz ?? 0,
+      );
+      this.lift = (PAD.bottom - padTop) / 2;
+      return;
+    } else {
+      this.goal.az = f.azimuth;
+      this.goal.pol = f.polar;
+      this.goal.span = Math.max(spanH, spanW) * 1.03;
+    }
     this.goal.target.set(f.box.cx, f.box.cy, f.cz ?? 0);
     this.lift = (PAD.bottom - padTop) / 2;
   }
@@ -287,21 +378,36 @@ export class Stage {
       this.seenView = ex.viewKey;
       this.orbit.az = this.orbit.pol = 0;
       this.orbit.zoom = 1;
+      this.pan.set(0, 0);
     }
     if (ex.revision !== this.seenRevision) {
       this.seenRevision = ex.revision;
+      this.frameCamera();
       this.guides.begin();
       ex.draw(this.guides);
+      const p = this.prop;
+      if (p) {
+        const at = p.group.position;
+        this.guides.label(
+          new THREE.Vector3(at.x, at.y + p.info.height, at.z),
+          `${p.info.label}, ${len(p.info.height, p.unit)}`,
+          'note',
+          'c',
+          0,
+          -16,
+        );
+      }
       this.guides.end();
-      this.frameCamera();
       busy = true;
     }
 
     const c = this.cam;
     const g = this.goal;
-    const az = g.az + this.orbit.az;
-    const pol = THREE.MathUtils.clamp(g.pol + this.orbit.pol, 0.12, 1.62);
-    const span = g.span * this.orbit.zoom;
+    // At real size the view can be slid about but not turned or zoomed.
+    const fixed = this.trueScale !== null;
+    const az = fixed ? g.az : g.az + this.orbit.az;
+    const pol = fixed ? g.pol : THREE.MathUtils.clamp(g.pol + this.orbit.pol, 0.12, 1.62);
+    const span = fixed ? g.span : g.span * this.orbit.zoom;
     if (this.snap || still) {
       this.snap = false;
       c.az = az;
@@ -326,8 +432,12 @@ export class Stage {
     // part of the canvas that the legend and the view buttons leave free.
     look
       .set(-Math.cos(c.pol) * Math.sin(c.az), Math.sin(c.pol), -Math.cos(c.pol) * Math.cos(c.az))
-      .multiplyScalar(-this.lift * (c.span / this.height))
+      .multiplyScalar(-this.lift * (c.span / this.height) + (fixed ? this.pan.y : 0))
       .add(c.target);
+    if (fixed) {
+      look.x += Math.cos(c.az) * this.pan.x;
+      look.z -= Math.sin(c.az) * this.pan.x;
+    }
     this.camera.position.set(
       look.x + DISTANCE * Math.sin(c.pol) * Math.sin(c.az),
       look.y + DISTANCE * Math.cos(c.pol),
@@ -363,7 +473,13 @@ export class Stage {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.orbit.zoom = THREE.MathUtils.clamp(this.orbit.zoom * Math.exp(e.deltaY * 0.0012), 0.45, 2.4);
+        if (this.trueScale) {
+          // No zoom at real size; the wheel slides the view instead.
+          this.pan.x += e.deltaX / this.trueScale;
+          this.pan.y -= e.deltaY / this.trueScale;
+        } else {
+          this.orbit.zoom = THREE.MathUtils.clamp(this.orbit.zoom * Math.exp(e.deltaY * 0.0012), 0.45, 2.4);
+        }
         this.wake();
       },
       { passive: false },
@@ -425,10 +541,17 @@ export class Stage {
     if (this.pinch && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      this.orbit.zoom = THREE.MathUtils.clamp((this.pinch.zoom * this.pinch.dist) / dist, 0.45, 2.4);
+      if (!this.trueScale) {
+        this.orbit.zoom = THREE.MathUtils.clamp((this.pinch.zoom * this.pinch.dist) / dist, 0.45, 2.4);
+      }
     } else if (this.grab) {
       if (Math.hypot(e.clientX - this.grab.x, e.clientY - this.grab.y) > 6) this.grab.moved = true;
       this.grab.drag.move(this.ray(e));
+    } else if (this.turning && this.trueScale) {
+      this.pan.x -= (e.clientX - this.turning.x) / this.trueScale;
+      this.pan.y += (e.clientY - this.turning.y) / this.trueScale;
+      this.turning.x = e.clientX;
+      this.turning.y = e.clientY;
     } else if (this.turning) {
       this.orbit.az -= (e.clientX - this.turning.x) * 0.007;
       this.orbit.pol -= (e.clientY - this.turning.y) * 0.007;
