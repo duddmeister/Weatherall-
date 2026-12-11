@@ -16,6 +16,9 @@ interface Label {
   pos: THREE.Vector3;
   used: boolean;
   anchor: Anchor;
+  /** Extra shift on screen, in pixels, for stacking labels that share a point. */
+  dx: number;
+  dy: number;
 }
 
 const MAX_SEGMENTS = 1200;
@@ -70,16 +73,18 @@ export class Guides {
     this.count++;
   }
 
-  label(pos: THREE.Vector3, text: string, kind: LabelKind, anchor: Anchor = 'c'): void {
+  label(pos: THREE.Vector3, text: string, kind: LabelKind, anchor: Anchor = 'c', dx = 0, dy = 0): void {
     let l = this.labels[this.used];
     if (!l) {
       const el = document.createElement('span');
       this.host.appendChild(el);
-      l = { el, pos: new THREE.Vector3(), used: false, anchor };
+      l = { el, pos: new THREE.Vector3(), used: false, anchor, dx: 0, dy: 0 };
       this.labels.push(l);
     }
     l.pos.copy(pos);
     l.anchor = anchor;
+    l.dx = dx;
+    l.dy = dy;
     const cls = `mark mark-${kind}`;
     if (l.el.className !== cls) l.el.className = cls;
     if (l.el.textContent !== text) l.el.textContent = text;
@@ -104,8 +109,8 @@ export class Guides {
     for (const l of this.labels) {
       if (!l.used) continue;
       this.v.copy(l.pos).project(camera);
-      const x = (this.v.x * 0.5 + 0.5) * width;
-      const y = (-this.v.y * 0.5 + 0.5) * height;
+      const x = (this.v.x * 0.5 + 0.5) * width + l.dx;
+      const y = (-this.v.y * 0.5 + 0.5) * height + l.dy;
       l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${SHIFT[l.anchor]}`;
     }
   }

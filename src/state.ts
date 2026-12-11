@@ -1,23 +1,47 @@
+import { DEFAULT_BUST_STUDY, BUST_STUDIES } from './data/bust';
 import { DEFAULT_STUDY, STUDIES, type Firmness } from './data/studies';
 import type { Unit } from './lib/units';
+import { BUST_VIEWS, type BustView } from './scene/bust';
 import { VIEWS, type ViewId } from './scene/layouts';
+import type { BustSize } from './scene/torso-shape';
 
 export interface Measurement {
   length: number;
   girth: number;
 }
 
-export interface AppState {
-  unit: Unit;
+export type ModeId = 'penis' | 'bust';
+/** Compare against a study's average, or against a size typed in. */
+export type Compare = 'study' | 'custom';
+
+export interface PenisState {
   firmness: Firmness;
   /** Centimetres, one pair per state. */
   sizes: Record<Firmness, Measurement>;
-  /** False until the person changes a measurement, so the examples can be labelled as such. */
-  edited: boolean;
+  custom: Record<Firmness, Measurement>;
+  compare: Compare;
   study: string;
   view: ViewId;
+  /** False until the person changes a measurement, so the examples can be labelled as such. */
+  edited: boolean;
+}
+
+export interface BustState {
+  size: BustSize;
+  custom: BustSize;
+  compare: Compare;
+  study: string;
+  view: BustView;
+  edited: boolean;
+}
+
+export interface AppState {
+  mode: ModeId;
+  unit: Unit;
   tone: string;
   guides: boolean;
+  penis: PenisState;
+  bust: BustState;
 }
 
 export const FIRMNESS: Firmness[] = ['erect', 'flaccid', 'stretched'];
@@ -28,49 +52,117 @@ export const LIMITS: Record<Firmness, { length: [number, number]; girth: [number
   stretched: { length: [5, 25], girth: [5, 16] },
 };
 
+export const BUST_LIMITS: { under: [number, number]; bust: [number, number] } = {
+  under: [55, 130],
+  bust: [60, 170],
+};
+
 export const TONES = ['#f1cdb5', '#e3b594', '#d09a76', '#b27d58', '#8a5a3f', '#5e3b2a'];
 
-const KEY = 'calibre:v1';
+const KEY = 'calibre:v2';
+const OLD_KEY = 'calibre:v1';
 
 export function defaults(): AppState {
   return {
+    mode: 'penis',
     unit: 'cm',
-    firmness: 'erect',
-    sizes: {
-      erect: { length: 14.0, girth: 12.0 },
-      flaccid: { length: 9.6, girth: 9.6 },
-      stretched: { length: 13.6, girth: 9.6 },
-    },
-    edited: false,
-    study: DEFAULT_STUDY,
-    view: 'side',
     tone: TONES[2],
     guides: true,
+    penis: {
+      firmness: 'erect',
+      sizes: {
+        erect: { length: 14.0, girth: 12.0 },
+        flaccid: { length: 9.6, girth: 9.6 },
+        stretched: { length: 13.6, girth: 9.6 },
+      },
+      custom: {
+        erect: { length: 16.0, girth: 12.5 },
+        flaccid: { length: 10.5, girth: 10.0 },
+        stretched: { length: 15.0, girth: 10.0 },
+      },
+      compare: 'study',
+      study: DEFAULT_STUDY,
+      view: 'side',
+      edited: false,
+    },
+    bust: {
+      size: { under: 78, bust: 95 },
+      custom: { under: 75, bust: 88 },
+      compare: 'study',
+      study: DEFAULT_BUST_STUDY,
+      view: 'front',
+      edited: false,
+    },
   };
 }
 
-const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
+export const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const compare = (v: unknown): v is Compare => v === 'study' || v === 'custom';
+
+function readSizes(into: Record<Firmness, Measurement>, from: unknown): void {
+  const o = (from ?? {}) as Partial<Record<Firmness, Partial<Measurement>>>;
+  for (const f of FIRMNESS) {
+    const m = o[f];
+    if (m && num(m.length) && num(m.girth)) {
+      into[f] = { length: clamp(m.length, LIMITS[f].length), girth: clamp(m.girth, LIMITS[f].girth) };
+    }
+  }
+}
+
+function readBust(into: BustSize, from: unknown): void {
+  const o = (from ?? {}) as Partial<BustSize>;
+  if (num(o.under) && num(o.bust)) {
+    into.under = clamp(o.under, BUST_LIMITS.under);
+    into.bust = clamp(o.bust, BUST_LIMITS.bust);
+  }
+}
 
 /** Saved state, checked field by field so a stale or damaged entry can never break the page. */
 export function load(): AppState {
   const s = defaults();
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return s;
-    const o = JSON.parse(raw) as Partial<AppState>;
-    if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
-    if (FIRMNESS.includes(o.firmness as Firmness)) s.firmness = o.firmness as Firmness;
-    for (const f of FIRMNESS) {
-      const m = o.sizes?.[f];
-      if (m && Number.isFinite(m.length) && Number.isFinite(m.girth)) {
-        s.sizes[f] = { length: clamp(m.length, LIMITS[f].length), girth: clamp(m.girth, LIMITS[f].girth) };
-      }
+    if (raw) {
+      const o = JSON.parse(raw) as Partial<AppState>;
+      if (o.mode === 'penis' || o.mode === 'bust') s.mode = o.mode;
+      if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
+      if (TONES.includes(o.tone as string)) s.tone = o.tone!;
+      if (typeof o.guides === 'boolean') s.guides = o.guides;
+
+      const p = (o.penis ?? {}) as Partial<PenisState>;
+      if (FIRMNESS.includes(p.firmness as Firmness)) s.penis.firmness = p.firmness!;
+      readSizes(s.penis.sizes, p.sizes);
+      readSizes(s.penis.custom, p.custom);
+      if (compare(p.compare)) s.penis.compare = p.compare;
+      if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
+      if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
+      s.penis.edited = p.edited === true;
+
+      const b = (o.bust ?? {}) as Partial<BustState>;
+      readBust(s.bust.size, b.size);
+      readBust(s.bust.custom, b.custom);
+      if (compare(b.compare)) s.bust.compare = b.compare;
+      if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
+      if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
+      s.bust.edited = b.edited === true;
+      return s;
     }
-    s.edited = o.edited === true;
-    if (STUDIES.some((st) => st.id === o.study)) s.study = o.study!;
-    if (VIEWS.some((v) => v.id === o.view)) s.view = o.view!;
-    if (TONES.includes(o.tone as string)) s.tone = o.tone!;
-    if (typeof o.guides === 'boolean') s.guides = o.guides;
+
+    // Numbers saved by the first version of the app, which had one mode.
+    const old = localStorage.getItem(OLD_KEY);
+    if (old) {
+      const o = JSON.parse(old) as Record<string, unknown>;
+      if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
+      if (TONES.includes(o.tone as string)) s.tone = o.tone as string;
+      if (typeof o.guides === 'boolean') s.guides = o.guides;
+      if (FIRMNESS.includes(o.firmness as Firmness)) s.penis.firmness = o.firmness as Firmness;
+      readSizes(s.penis.sizes, o.sizes);
+      if (STUDIES.some((st) => st.id === o.study)) s.penis.study = o.study as string;
+      if (VIEWS.some((v) => v.id === o.view)) s.penis.view = o.view as ViewId;
+      s.penis.edited = o.edited === true;
+    }
   } catch {
     // Storage is unavailable or the entry is unreadable: start from the examples.
   }
@@ -88,9 +180,8 @@ export function save(state: AppState): void {
 export function clear(): void {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(OLD_KEY);
   } catch {
     // As above.
   }
 }
-
-export { clamp };

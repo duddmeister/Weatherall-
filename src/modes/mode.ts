@@ -1,0 +1,37 @@
+import type { Exhibit, Kit } from '../scene/stage';
+import type { AppState, ModeId } from '../state';
+
+/** What a mode needs from the app around it. */
+export interface App {
+  state: AppState;
+  /** Change the state; the app saves it and redraws. */
+  update(change: (s: AppState) => void): void;
+  /** Shared 3D materials, or null when 3D could not start. */
+  kit: Kit | null;
+}
+
+export interface Source {
+  title: string;
+  cite: string;
+  url: string;
+}
+
+/** One thing the app can compare: its inputs, its numbers and its models. */
+export interface Mode {
+  readonly id: ModeId;
+  readonly label: string;
+  readonly views: { id: string; label: string }[];
+  readonly exhibit: Exhibit | null;
+  view(): string;
+  setView(id: string): void;
+  hint(): string;
+  /** Legend text for the reference model. */
+  referenceLabel(): string;
+  /** Build the cards once. */
+  mount(panel: HTMLElement): void;
+  /** Refresh the cards and the models from the state. */
+  render(): void;
+  sources(): Source[];
+  /** The paragraph of caveats under the sources. */
+  smallPrint(): string;
+}
