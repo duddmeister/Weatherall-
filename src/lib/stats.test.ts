@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cylinderVolume,
+  logNormalPercentile,
   normalCdf,
   normalPdf,
   ordinal,
@@ -73,6 +74,26 @@ describe('formatting', () => {
     expect(signedLen(0.01, 'cm')).toBe('±0.0 cm');
     expect(signedPct(percentDiff(14, 13.12))).toBe('+6.7%');
     expect(vol(163.87064, 'in')).toBe('10.0 in³');
+  });
+});
+
+describe('logNormalPercentile', () => {
+  it('puts the median below the average, as a skewed curve should', () => {
+    // Average 365, spread 168: the middle of the curve is about 332.
+    expect(logNormalPercentile(331.6, 365.2, 167.7)).toBeCloseTo(50, 0);
+    expect(logNormalPercentile(365.2, 365.2, 167.7)).toBeGreaterThan(55);
+  });
+
+  it('rises with the value and never leaves 0–100', () => {
+    let last = -1;
+    for (const x of [0, 1, 50, 200, 365, 600, 1200, 5000]) {
+      const p = logNormalPercentile(x, 365.2, 167.7);
+      expect(p).toBeGreaterThanOrEqual(0);
+      expect(p).toBeLessThanOrEqual(100);
+      expect(p).toBeGreaterThanOrEqual(last);
+      last = p;
+    }
+    expect(logNormalPercentile(-5, 365.2, 167.7)).toBe(0);
   });
 });
 

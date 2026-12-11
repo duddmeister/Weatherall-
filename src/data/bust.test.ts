@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { braSize, fromBraSize, resolveBust, UK_BANDS, UK_CUPS } from './bust';
+import { logNormalPercentile } from '../lib/stats';
+import { braSize, fromBraSize, resolveBust, UK_BANDS, UK_CUPS, VOLUME_SAMPLE } from './bust';
 
 describe('bra sizes', () => {
   it('follows the standard chart: 75C in Europe is a 34C in the UK and US', () => {
@@ -34,15 +35,35 @@ describe('bra sizes', () => {
 describe('reference figures', () => {
   it('uses a study’s own figures when it has them', () => {
     const r = resolveBust('coltman2022');
+    expect(r.under.mean).toBe(76.9);
+    expect(r.bust.mean).toBe(89.7);
+    expect(r.under.note).toBeUndefined();
+  });
+
+  it('keeps the Army survey apart from the study that quotes it', () => {
+    const r = resolveBust('awas2014');
     expect(r.under.mean).toBe(76.5);
     expect(r.bust.mean).toBe(90.7);
-    expect(r.under.note).toBeUndefined();
+    expect(r.bust.note).toBeUndefined();
   });
 
   it('borrows the missing one and says so', () => {
     const r = resolveBust('ansur2012');
     expect(r.bust.mean).toBe(94.7);
-    expect(r.under.mean).toBe(76.5);
+    expect(r.under.mean).toBe(76.9);
     expect(r.under.note).toMatch(/Coltman 2022/);
+  });
+
+  it('falls back to the first study for an id it does not know', () => {
+    expect(resolveBust('gone').study.id).toBe('coltman2022');
+  });
+
+  it('has measured volumes whose range fits the skewed curve drawn through them', () => {
+    const v = VOLUME_SAMPLE.volume;
+    // The smallest and largest of 97 women should sit in the tails, not beyond anything plausible.
+    expect(logNormalPercentile(v.min, v.mean, v.sd)).toBeGreaterThan(0.1);
+    expect(logNormalPercentile(v.min, v.mean, v.sd)).toBeLessThan(3);
+    expect(logNormalPercentile(v.max, v.mean, v.sd)).toBeGreaterThan(97);
+    expect(logNormalPercentile(v.max, v.mean, v.sd)).toBeLessThan(99.9);
   });
 });

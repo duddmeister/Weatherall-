@@ -648,6 +648,27 @@ h2 {
   padding-right: 118px;
 }
 
+/* On a phone the three buttons run along the top and the legend sits under them, clear of the models' labels. */
+@media (max-width: 619px) {
+  .stage-btns {
+    left: 12px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .stage-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .legend {
+    top: 44px;
+    padding-right: 0;
+  }
+}
+
 /* Hide numbers: every figure on screen is blurred until it is switched off. */
 
 #app.is-private .readout input,

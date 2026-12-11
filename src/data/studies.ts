@@ -1,5 +1,6 @@
 /**
- * Reference figures, all in centimetres, taken from the published abstracts.
+ * Reference figures, all in centimetres, taken from the published abstracts,
+ * or from the full text where a paper is open access (the regional figures).
  * Length is bone-pressed along the top unless a study says otherwise.
  */
 
@@ -11,6 +12,8 @@ export interface Measure {
   /** Population standard deviation. Absent when a source reports a pooled mean only. */
   sd?: number;
   n?: number;
+  /** 95% interval of a pooled average, where a review gives one: how sure the average itself is. */
+  ci?: [number, number];
 }
 
 export interface StudyState {
@@ -30,6 +33,9 @@ export interface Study {
   url: string;
   caveat?: string;
   states: Partial<Record<Firmness, StudyState>>;
+  /** For one region out of a review: the review's name, used in notes, and the heading it is listed under. */
+  source?: string;
+  group?: string;
 }
 
 export const METHOD_LABEL: Record<Method, string> = {
@@ -155,6 +161,117 @@ export const STUDIES: Study[] = [
   },
 ];
 
+// ── By region ────────────────────────────────────────────────────────────────
+//
+// Two reviews pool their studies by where the men lived. These are averages of
+// study averages: no spread between men, and for some regions very few studies,
+// so each carries the interval the review gives for the average itself.
+
+type Pooled = [mean: number, low: number, high: number] | null;
+
+const pooled = (v: Pooled): Measure | undefined => (v ? { mean: v[0], ci: [v[1], v[2]] } : undefined);
+
+function states(flaccid: Pooled, stretched: Pooled, erect: Pooled, girth: Pooled = null): Study['states'] {
+  const out: Study['states'] = {};
+  const f = pooled(flaccid);
+  const s = pooled(stretched);
+  const e = pooled(erect);
+  if (f) out.flaccid = { length: f, girth: pooled(girth) };
+  if (s) out.stretched = { length: s };
+  if (e) out.erect = { length: e };
+  return out;
+}
+
+/** Subgroup table of Belladelli 2023 (Table 2): pooled mean and 95% CI by continent. */
+const BELLADELLI_REGIONS: [id: string, label: string, flaccid: Pooled, stretched: Pooled, erect: Pooled][] = [
+  ['africa', 'Africa', [8.09, 7.12, 9.06], [12.53, 11.66, 13.41], [14.88, 12.5, 17.26]],
+  ['asia', 'Asia', [7.23, 6.31, 8.14], [11.6, 11.02, 12.17], [11.74, 10.18, 13.29]],
+  ['europe', 'Europe', [9.44, 8.65, 10.22], [13.4, 12.45, 14.35], [14.12, 12.53, 15.72]],
+  ['namerica', 'North America', [9.82, 8.78, 10.86], [13.75, 12.79, 14.7], [14.58, 13.68, 15.48]],
+  ['samerica', 'South America', [11.0, 7.72, 14.28], [15.6, 14.34, 16.86], [14.5, 11.4, 17.6]],
+  ['oceania', 'Oceania', null, null, [15.71, 12.73, 18.69]],
+];
+
+/** A review's mean and standard error, as the interval they imply. */
+const se = (mean: number, error: number): Pooled => [mean, round2(mean - 1.96 * error), round2(mean + 1.96 * error)];
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Results text of Mostafaei 2025: pooled mean (standard error) by WHO region. No erect figures by region. */
+const WHO_REGIONS: [id: string, label: string, flaccid: Pooled, stretched: Pooled, girth: Pooled, extra?: string][] = [
+  ['afro', 'Africa (WHO)', se(9.22, 1.07), se(12.59, 1.1), se(8.78, 0.06)],
+  [
+    'amro',
+    'Americas (WHO)',
+    se(9.86, 0.9),
+    se(14.47, 0.9),
+    se(9.74, 0.25),
+    'The paper’s summary quotes 10.98 cm for flaccid length and 10.00 cm for flaccid girth in this region; the figures used here are the ones in its results.',
+  ],
+  ['emro', 'Eastern Mediterranean (WHO)', se(9.3, 0.12), se(12.95, 0.66), se(8.96, 0.18)],
+  ['euro', 'Europe (WHO)', se(9.71, 0.46), se(12.61, 0.59), se(9.36, 0.24)],
+  [
+    'searo',
+    'South-East Asia (WHO)',
+    se(8.21, 0.08),
+    se(10.88, 0.08),
+    se(9.14, 0.06),
+    'These match Promodu 2007 to the decimal, so this region appears to rest on that one Indian study.',
+  ],
+  ['wpro', 'Western Pacific (WHO)', se(8.0, 0.67), se(11.57, 1.66), se(8.4, 0.03)],
+];
+
+const REGIONAL: Study[] = [
+  ...BELLADELLI_REGIONS.map(([id, label, flaccid, stretched, erect]): Study => {
+    const parent = STUDIES.find((s) => s.id === 'belladelli2023')!;
+    return {
+      ...parent,
+      id: `belladelli2023-${id}`,
+      label,
+      region: 'Belladelli 2023',
+      source: 'Belladelli 2023',
+      group: 'By region · Belladelli 2023',
+      population: `The studies from ${label} among the 75 in this review (55,761 men in all), measured by investigators.`,
+      caveat:
+        'An average of study averages for a whole continent: it hides the differences between and within countries. Each state is pooled from a different set of studies, so the three do not always line up.',
+      states: states(flaccid, stretched, erect),
+    };
+  }),
+  ...WHO_REGIONS.map(([id, label, flaccid, stretched, girth, extra]): Study => {
+    const parent = STUDIES.find((s) => s.id === 'mostafaei2025')!;
+    const place = label.replace(' (WHO)', '');
+    return {
+      ...parent,
+      id: `mostafaei2025-${id}`,
+      label,
+      region: 'Mostafaei 2025',
+      source: 'Mostafaei 2025',
+      group: 'By WHO region · Mostafaei 2025',
+      population: `The studies from the WHO’s ${place} region among the 33 in this review (36,883 men in all), measured by health professionals.`,
+      caveat:
+        'An average of study averages by where men lived, not by ancestry, and with no spread between men.' +
+        (extra ? ` ${extra}` : ''),
+      states: states(flaccid, stretched, null, girth),
+    };
+  }),
+];
+
+STUDIES.push(...REGIONAL);
+
+/** The picker's headings, in order, with the studies under each. */
+export function studyGroups(): { heading: string; studies: Study[] }[] {
+  const out: { heading: string; studies: Study[] }[] = [];
+  for (const s of STUDIES) {
+    const heading = s.group ?? 'Studies';
+    let g = out.find((o) => o.heading === heading);
+    if (!g) out.push((g = { heading, studies: [] }));
+    g.studies.push(s);
+  }
+  return out;
+}
+
+/** The paper behind a study entry: itself, or the review a regional figure comes from. */
+export const sourceName = (s: Study): string => s.source ?? s.label;
+
 export const DEFAULT_STUDY = 'veale2015';
 
 export interface Resolved {
@@ -165,6 +282,8 @@ export interface Resolved {
   sdBorrowed: boolean;
   /** Set when the figure itself comes from somewhere other than the named measure. */
   note?: string;
+  /** The review's 95% interval for a pooled average. */
+  ci?: [number, number];
 }
 
 export interface Reference {
@@ -200,13 +319,14 @@ export function resolveReference(studyId: string, firmness: Firmness): Reference
     n: own.length.n,
     sd: own.length.sd ?? fallback.length.sd!,
     sdBorrowed: own.length.sd === undefined,
+    ci: own.length.ci,
   };
 
   const ownGirth = study.states[girthState]?.girth;
   const vealeGirth = veale.states[girthState]!.girth!;
   const g = ownGirth ?? vealeGirth;
   const notes: string[] = [];
-  if (!ownGirth) notes.push(`${study.label} reports no girth, so Veale 2015's is used`);
+  if (!ownGirth) notes.push(`${sourceName(study)} reports no girth${study.group ? ' for this region' : ''}, so Veale 2015's is used`);
   if (firmness === 'stretched') notes.push('girth is not measured stretched, so the flaccid figure stands in');
   const girth: Resolved = {
     mean: g.mean,
@@ -214,6 +334,7 @@ export function resolveReference(studyId: string, firmness: Firmness): Reference
     sd: g.sd ?? vealeGirth.sd!,
     sdBorrowed: g.sd === undefined,
     note: notes.length ? sentence(notes.join('; ')) : undefined,
+    ci: ownGirth?.ci,
   };
 
   return { study, firmness, length, girth };

@@ -363,7 +363,8 @@ export class Stage {
   private frameCamera(): void {
     const f = this.framed();
     if (!f) return;
-    const padTop = PAD.top + (f.padTop ?? 0);
+    // On a phone the buttons run along the top with the legend under them, which takes a little more room.
+    const padTop = PAD.top + (this.width < 620 ? 10 : 0) + (f.padTop ?? 0);
     const usableH = Math.max(80, this.height - padTop - PAD.bottom);
     const usableW = Math.max(80, this.width - (PAD.side + f.padX) * 2);
     const spanH = f.box.h * (this.height / usableH);
