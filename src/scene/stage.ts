@@ -80,6 +80,8 @@ export class Stage {
   private readonly plinth: THREE.Mesh;
   /** Screen pixels per centimetre when the view is locked to real size, or null when it fits to the canvas. */
   private trueScale: number | null = null;
+  /** Room kept clear under the models: more when the hint under them runs to a second line. */
+  private padBottom = PAD.bottom;
   /** How far the real-size view has been dragged, in cm across and up the screen. */
   private readonly pan = new THREE.Vector2();
   private seenRevision = -1;
@@ -241,6 +243,15 @@ export class Stage {
     this.wake();
   }
 
+  /** Tell the stage how tall the hint under the models is, in pixels, so that they stay clear of it. */
+  setHintHeight(px: number): void {
+    const next = PAD.bottom + Math.max(0, Math.round(px) - 18);
+    if (next === this.padBottom) return;
+    this.padBottom = next;
+    this.frameCamera();
+    this.wake();
+  }
+
   /**
    * Lock the view to real size, given how many screen pixels make a centimetre,
    * or pass null to go back to fitting everything on the canvas.
@@ -365,7 +376,7 @@ export class Stage {
     if (!f) return;
     // On a phone the buttons run along the top with the legend under them, which takes a little more room.
     const padTop = PAD.top + (this.width < 620 ? 10 : 0) + (f.padTop ?? 0);
-    const usableH = Math.max(80, this.height - padTop - PAD.bottom);
+    const usableH = Math.max(80, this.height - padTop - this.padBottom);
     const usableW = Math.max(80, this.width - (PAD.side + f.padX) * 2);
     const spanH = f.box.h * (this.height / usableH);
     const spanW = (f.box.w * (this.width / usableW)) / (this.width / this.height);
@@ -382,7 +393,7 @@ export class Stage {
         tall && f.focus ? f.focus[1] : f.box.cy,
         f.cz ?? 0,
       );
-      this.lift = (PAD.bottom - padTop) / 2;
+      this.lift = (this.padBottom - padTop) / 2;
       return;
     } else {
       this.goal.az = f.azimuth;
@@ -390,7 +401,7 @@ export class Stage {
       this.goal.span = Math.max(spanH, spanW) * 1.03;
     }
     this.goal.target.set(f.box.cx, f.box.cy, f.cz ?? 0);
-    this.lift = (PAD.bottom - padTop) / 2;
+    this.lift = (this.padBottom - padTop) / 2;
   }
 
   private theme(): void {

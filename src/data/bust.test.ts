@@ -15,6 +15,19 @@ describe('bra sizes', () => {
     expect(braSize(75, 98)).toMatchObject({ eu: '75F', uk: '34E', us: '34DDD' });
   });
 
+  it('gives the same size as other countries write it', () => {
+    // EU 75C: France adds 15 to the band, Italy calls a 75 band a 3, Australia a 12.
+    expect(braSize(75, 92)).toMatchObject({ fr: '90C', it: '3C', au: '12C' });
+    expect(braSize(85, 106)).toMatchObject({ eu: '85E', fr: '100E', it: '5E', au: '16DD' });
+  });
+
+  it('works the Japanese cup out from the difference itself, in 2.5 cm steps', () => {
+    // 10 cm over the under-bust is an A, 15 cm a C, 20 cm an E; the cup is written first.
+    expect(braSize(75, 85).jp).toBe('A75');
+    expect(braSize(75, 90).jp).toBe('C75');
+    expect(braSize(70, 90).jp).toBe('E70');
+  });
+
   it('never runs off either end of the chart', () => {
     expect(braSize(50, 50).eu).toBe('60AA');
     expect(braSize(140, 200).eu).toBe('110O');

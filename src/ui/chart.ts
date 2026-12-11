@@ -1,3 +1,4 @@
+import { comma, t } from '../i18n';
 import { normalPdf, percentile, percentileLabel } from '../lib/stats';
 import { fromCm, len, num, toCm, type Unit } from '../lib/units';
 
@@ -9,6 +10,9 @@ export interface Distribution {
   value: number;
   unit: Unit;
 }
+
+/** Tick numbers take the decimal mark of the language in use. */
+const local = (v: string): string => (comma ? v.replace('.', ',') : v);
 
 const W = 340;
 const H = 156;
@@ -44,11 +48,11 @@ export function renderDistribution(host: HTMLElement, d: Distribution): void {
   const step = [0.25, 0.5, 1, 2, 5].find((s) => span / s <= 7) ?? 5;
   const first = Math.ceil(fromCm(lo, d.unit) / step) * step;
   let ticks = '';
-  for (let t = first; t <= fromCm(hi, d.unit) + 1e-9; t += step) {
-    const tx = x(toCm(t, d.unit));
+  for (let tk = first; tk <= fromCm(hi, d.unit) + 1e-9; tk += step) {
+    const tx = x(toCm(tk, d.unit));
     if (tx < M.left + 8 || tx > W - M.right - 8) continue;
     ticks += `<line class="c-tick" x1="${f(tx)}" x2="${f(tx)}" y1="${Y0}" y2="${Y0 + 4}"/>`;
-    ticks += `<text class="c-num" x="${f(tx)}" y="${Y0 + 17}" text-anchor="middle">${step < 1 ? t.toFixed(2).replace(/0$/, '') : t}</text>`;
+    ticks += `<text class="c-num" x="${f(tx)}" y="${Y0 + 17}" text-anchor="middle">${step < 1 ? local(tk.toFixed(2).replace(/0$/, '')) : tk}</text>`;
   }
 
   const mx = x(d.mean);
@@ -65,16 +69,16 @@ export function renderDistribution(host: HTMLElement, d: Distribution): void {
 
   host.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" role="img"
-      aria-label="${d.name}: ${len(d.value, d.unit)} is at the ${percentileLabel(pct)} percentile. The reference average is ${len(d.mean, d.unit)}.">
+      aria-label="${t`${d.name}: ${len(d.value, d.unit)} is at the ${percentileLabel(pct)} percentile. The reference average is ${len(d.mean, d.unit)}.`}">
       <path class="c-area" d="${area}"/>
       <line class="c-axis" x1="${M.left}" x2="${W - M.right}" y1="${Y0}" y2="${Y0}"/>
       ${ticks}
       <line class="c-mean" x1="${f(mx)}" x2="${f(mx)}" y1="${Y0}" y2="${M.top - 16}"/>
       <path class="c-curve" d="${curve}"/>
-      <text class="c-label" x="${f(avgX)}" y="${M.top - 8}" text-anchor="${avgAnchor}">average ${num(d.mean, d.unit)}</text>
+      <text class="c-label" x="${f(avgX)}" y="${M.top - 8}" text-anchor="${avgAnchor}">${t`average ${num(d.mean, d.unit)}`}</text>
       <line class="c-stem" x1="${f(vx)}" x2="${f(vx)}" y1="${Y0}" y2="${f(vy)}"/>
       <circle class="c-dot" cx="${f(vx)}" cy="${f(vy)}" r="5.5"/>
-      <text class="c-label c-you" x="${f(youX)}" y="${f(youY)}" text-anchor="${youAnchor}">you ${num(d.value, d.unit)}</text>
+      <text class="c-label c-you" x="${f(youX)}" y="${f(youY)}" text-anchor="${youAnchor}">${t`you ${num(d.value, d.unit)}`}</text>
       <g class="c-hover" hidden>
         <line class="c-cross" y1="${M.top - 6}" y2="${Y0}"/>
         <circle class="c-probe" r="4"/>
@@ -99,7 +103,7 @@ export function renderDistribution(host: HTMLElement, d: Distribution): void {
     probe.setAttribute('cy', f(y(v)));
     hover.removeAttribute('hidden');
     tip.hidden = false;
-    tip.textContent = `${len(v, d.unit)} · ${percentileLabel(percentile(v, d.mean, d.sd))} percentile`;
+    tip.textContent = t`${len(v, d.unit)} · ${percentileLabel(percentile(v, d.mean, d.sd))} percentile`;
     const left = (sx / W) * r.width;
     tip.style.left = `${Math.min(r.width - 8, Math.max(8, left))}px`;
     tip.dataset.side = left > r.width / 2 ? 'left' : 'right';
@@ -143,10 +147,10 @@ export function renderWidths(host: HTMLElement, d: Widths): void {
   const total = fromCm(hi, d.unit);
   const step = [0.25, 0.5, 1, 2].find((s) => total / s <= 8) ?? 2;
   let ticks = '';
-  for (let t = 0; t <= total + 1e-9; t += step) {
-    const tx = x(toCm(t, d.unit));
+  for (let tk = 0; tk <= total + 1e-9; tk += step) {
+    const tx = x(toCm(tk, d.unit));
     ticks += `<line class="c-tick" x1="${f(tx)}" x2="${f(tx)}" y1="${axis}" y2="${axis + 4}"/>`;
-    ticks += `<text class="c-num" x="${f(tx)}" y="${axis + 17}" text-anchor="middle">${step < 1 ? t.toFixed(2).replace(/0$/, '').replace(/\.0$/, '') : t}</text>`;
+    ticks += `<text class="c-num" x="${f(tx)}" y="${axis + 17}" text-anchor="middle">${step < 1 ? local(tk.toFixed(2).replace(/0$/, '').replace(/\.0$/, '')) : tk}</text>`;
   }
   const band = (r: [number, number], name: string) => `
       <rect class="c-band" x="${f(x(r[0]))}" y="26" width="${f(x(r[1]) - x(r[0]))}" height="${axis - 26}" rx="3"/>
@@ -162,15 +166,15 @@ export function renderWidths(host: HTMLElement, d: Widths): void {
 
   host.innerHTML = `
     <svg viewBox="0 0 ${w} ${h}" role="img"
-      aria-label="Width: you are ${len(d.mine, d.unit)} across and ${d.theirsName} is ${len(d.theirs, d.unit)}. The vagina measured ${span(d.rest)} ${d.unit} across at rest and ${span(d.filled)} ${d.unit} when filled.">
-      ${band(d.rest, 'at rest')}
-      ${band(d.filled, 'filled')}
+      aria-label="${t`Width: you are ${len(d.mine, d.unit)} across and ${d.theirsName} is ${len(d.theirs, d.unit)}. The vagina measured ${span(d.rest)} ${d.unit} across at rest and ${span(d.filled)} ${d.unit} when filled.`}">
+      ${band(d.rest, t('at rest'))}
+      ${band(d.filled, t('filled'))}
       <line class="c-axis" x1="${left}" x2="${w - right}" y1="${axis}" y2="${axis}"/>
       ${ticks}
-      <text class="c-num" x="${w - right}" y="${axis - 6}" text-anchor="end">${d.unit} across</text>
+      <text class="c-num" x="${w - right}" y="${axis - 6}" text-anchor="end">${t`${d.unit} across`}</text>
       <line class="c-stem" x1="${f(x(d.mine))}" x2="${f(x(d.mine))}" y1="${axis}" y2="50"/>
       <circle class="c-dot" cx="${f(x(d.mine))}" cy="50" r="5.5"/>
-      ${name(d.mine, 50, `you ${num(d.mine, d.unit)}`, 'c-you', mineRight)}
+      ${name(d.mine, 50, t`you ${num(d.mine, d.unit)}`, 'c-you', mineRight)}
       <line class="c-stem c-stem-ref" x1="${f(x(d.theirs))}" x2="${f(x(d.theirs))}" y1="${axis}" y2="74"/>
       <circle class="c-probe" cx="${f(x(d.theirs))}" cy="74" r="5"/>
       ${name(d.theirs, 74, `${d.theirsName} ${num(d.theirs, d.unit)}`, '', !mineRight)}
@@ -193,15 +197,15 @@ export function renderWidths(host: HTMLElement, d: Widths): void {
     hover.removeAttribute('hidden');
     tip.hidden = false;
     const where = within(v, d.rest)
-      ? 'as it rests'
+      ? t('as it rests')
       : within(v, d.filled)
-        ? 'as measured filled'
+        ? t('as measured filled')
         : v < d.rest[0]
-          ? 'narrower than it rests'
+          ? t('narrower than it rests')
           : v < d.filled[0]
-            ? 'between rest and filled'
-            : 'wider than the casts';
-    tip.textContent = `${len(v, d.unit)} across · ${where}`;
+            ? t('between rest and filled')
+            : t('wider than the casts');
+    tip.textContent = `${t`${len(v, d.unit)} across`} · ${where}`;
     const at = (px / w) * r.width;
     tip.style.left = `${Math.min(r.width - 8, Math.max(8, at))}px`;
     tip.dataset.side = at > r.width / 2 ? 'left' : 'right';

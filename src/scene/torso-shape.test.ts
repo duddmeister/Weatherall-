@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angles, breastVolume, bustForVolume, bustTape, solveShape, underTape } from './torso-shape';
+import { angles, breastVolume, bustForVolume, bustTape, sideTapes, skewForSides, solveShape, underTape } from './torso-shape';
 
 // Measured on a finer outline than the solver itself uses.
 const phis = angles(360);
@@ -105,5 +105,48 @@ describe('the bust for a given volume', () => {
 
   it('stops at the largest bust it is allowed', () => {
     expect(bustForVolume(60, 50000, undefined, 170)).toBe(170);
+  });
+});
+
+describe('how they sit', () => {
+  it('keeps the tape measurements whatever the sag', () => {
+    for (const sag of [-1, -0.5, 0.5, 1]) {
+      const s = solveShape({ under: 78, bust: 98 }, { skew: 0, spread: 0, sag });
+      expect(Math.abs(bustTape(s, phis) - 98)).toBeLessThan(0.15);
+    }
+  });
+
+  it('hangs lower with more, higher with less, and never past the foot of the model', () => {
+    const at = (sag: number) => solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag });
+    expect(at(1).sagL).toBeGreaterThan(at(0).sagL);
+    expect(at(-1).sagL).toBeLessThan(at(0).sagL * 0.2);
+    expect(at(1).sagL).toBeLessThan(at(1).fold);
+    expect(solveShape({ under: 70, bust: 125 }, { skew: 0, spread: 0, sag: 1 }).sagL).toBeLessThan(7);
+  });
+});
+
+describe('measuring each side', () => {
+  it('splits an even chest down the middle', () => {
+    const [l, r] = sideTapes(solveShape({ under: 78, bust: 95 }));
+    expect(l + r).toBeCloseTo(95, 0);
+    expect(Math.abs(l - r)).toBeLessThan(0.05);
+  });
+
+  it('gives the larger side the longer tape', () => {
+    const [l, r] = sideTapes(solveShape({ under: 78, bust: 95 }, { skew: 0.2, spread: 0 }));
+    expect(l).toBeGreaterThan(r + 0.4);
+    expect(l + r).toBeCloseTo(95, 0);
+  });
+
+  it('finds the difference in size from the two measured sides', () => {
+    for (const skew of [0.25, 0.1, -0.15]) {
+      const [l, r] = sideTapes(solveShape({ under: 80, bust: 100 }, { skew, spread: 0 }));
+      expect(skewForSides(80, l, r)).toBeCloseTo(skew, 1);
+    }
+    expect(skewForSides(80, 50, 50)).toBeCloseTo(0, 2);
+  });
+
+  it('gives the most it can for sides further apart than the model can be', () => {
+    expect(skewForSides(80, 58, 42)).toBe(0.6);
   });
 });

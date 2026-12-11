@@ -1,3 +1,5 @@
+import { lang, t } from '../i18n';
+
 /**
  * Standard normal CDF, Φ(z).
  * Graeme West's double-precision algorithm (Wilmott, 2005); absolute error < 1e-15.
@@ -77,10 +79,13 @@ export function percentDiff(value: number, reference: number): number {
 /** z for the two-sided central 90% of a normal distribution. */
 export const Z90 = 1.6448536269514722;
 
-/** 1 → "1st", 22 → "22nd", 73 → "73rd", 11 → "11th". */
+/** 1 → "1st", 22 → "22nd", 73 → "73rd", 11 → "11th", or the same in the language in use. */
 export function ordinal(n: number): string {
-  const t = n % 100;
-  if (t >= 11 && t <= 13) return `${n}th`;
+  if (lang === 'fr') return n === 1 ? '1er' : `${n}e`;
+  if (lang === 'de') return `${n}.`;
+  if (lang === 'es' || lang === 'pt') return `${n}.º`;
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
   switch (n % 10) {
     case 1:
       return `${n}st`;
@@ -95,7 +100,7 @@ export function ordinal(n: number): string {
 
 /** Percentile as people say it: whole numbers, never "0th" or "100th". */
 export function percentileLabel(p: number): string {
-  if (p < 1) return 'Below 1st';
-  if (p > 99) return 'Above 99th';
+  if (p < 1) return t`Below ${ordinal(1)}`;
+  if (p > 99) return t`Above ${ordinal(99)}`;
   return ordinal(Math.round(p));
 }

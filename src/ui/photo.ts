@@ -2,18 +2,19 @@ import { cardTooSmall, measurePhoto, type Point, type Span } from '../lib/photo'
 import { len, type Unit } from '../lib/units';
 import { purgeCaptures } from '../native';
 import { ART } from './art';
+import { t } from '../i18n';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 type Key = 'c0' | 'c1' | 'l0' | 'l1' | 'w0' | 'w1';
 const KEYS: Key[] = ['c0', 'c1', 'l0', 'l1', 'w0', 'w1'];
 const NAMES: Record<Key, string> = {
-  c0: 'One end of the card',
-  c1: 'Other end of the card',
-  l0: 'Base, at the body',
-  l1: 'Tip',
-  w0: 'One side, at the middle',
-  w1: 'Other side, at the middle',
+  c0: t('One end of the card'),
+  c1: t('Other end of the card'),
+  l0: t('Base, at the body'),
+  l1: t('Tip'),
+  w0: t('One side, at the middle'),
+  w1: t('Other side, at the middle'),
 };
 /** Where the six points start, as shares of the picture. */
 const START: Record<Key, [number, number]> = {
@@ -70,16 +71,16 @@ export function openPhotoMeasure(unit: Unit, onUse: (r: PhotoResult) => void): v
         `<text class="ph-name" x="${mx}%" y="${my}%" dy="-8" text-anchor="middle">${name}</text>`
       );
     };
-    lines.innerHTML = line('c0', 'c1', 'ph-card', 'card') + line('l0', 'l1', 'ph-len', 'length', 0.2) + line('w0', 'w1', 'ph-wid', 'width');
+    lines.innerHTML = line('c0', 'c1', 'ph-card', t('card')) + line('l0', 'l1', 'ph-len', t('length'), 0.2) + line('w0', 'w1', 'ph-wid', t('width'));
 
     const m = measurePhoto(span('c0', 'c1'), span('l0', 'l1'), span('w0', 'w1'));
     const small = cardTooSmall(span('c0', 'c1'), img.naturalWidth);
     $('photo-out').innerHTML = `
-      <div><dt>Length</dt><dd>${len(m.length, unit)}</dd></div>
-      <div><dt>Width</dt><dd>${len(m.width, unit)}<small> girth about ${len(m.girth, unit)}</small></dd></div>`;
+      <div><dt>${t('Length')}</dt><dd>${len(m.length, unit)}</dd></div>
+      <div><dt>${t('Width')}</dt><dd>${len(m.width, unit)}<small> ${t`girth about ${len(m.girth, unit)}`}</small></dd></div>`;
     $('photo-note').textContent = small
-      ? 'The card line is very short. Put its two ends on the two ends of the card’s long edge, or take the photo closer.'
-      : 'Good to a few millimetres when the photo is taken square-on. The girth is rougher: it treats the shaft as round, and a tape does better.';
+      ? t('The card line is very short. Put its two ends on the two ends of the card’s long edge, or take the photo closer.')
+      : t('Good to a few millimetres when the photo is taken square-on. The girth is rougher: it treats the shaft as round, and a tape does better.');
     $<HTMLButtonElement>('photo-use-len').disabled = $<HTMLButtonElement>('photo-use-both').disabled = small;
   };
 
@@ -173,7 +174,7 @@ export function openPhotoMeasure(unit: Unit, onUse: (r: PhotoResult) => void): v
       draw();
     };
     img.onerror = () => {
-      $('photo-msg').textContent = 'That file could not be opened as a picture.';
+      $('photo-msg').textContent = t('That file could not be opened as a picture.');
     };
     img.src = url;
   };

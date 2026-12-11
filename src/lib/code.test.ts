@@ -13,7 +13,7 @@ const mine: Saved = {
     shape: { curve: 12, side: -4, taper: 0.3 },
   },
 };
-const hers: Saved = { id: 'def', name: 'June', at: 1_765_000_500_000, mode: 'bust', bust: { size: { under: 78.5, bust: 96 }, form: { skew: 0.08, spread: -0.4 } } };
+const hers: Saved = { id: 'def', name: 'June', at: 1_765_000_500_000, mode: 'bust', bust: { size: { under: 78.5, bust: 96 }, form: { skew: 0.08, spread: -0.4, sag: 0.5 } } };
 
 describe('share codes', () => {
   it('carries a set of measurements there and back', () => {

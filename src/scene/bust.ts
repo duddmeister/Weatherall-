@@ -4,15 +4,16 @@ import type { Drag, Exhibit, Frame, Kit } from './stage';
 import { Torso } from './torso';
 import { breastVolume, EVEN, type BustForm, type BustSize } from './torso-shape';
 import { len, type Unit } from '../lib/units';
+import { t } from '../i18n';
 
 export type BustView = 'front' | 'profile' | 'facing' | 'overlay' | 'above';
 
 export const BUST_VIEWS: { id: BustView; label: string }[] = [
-  { id: 'front', label: 'Side by side' },
-  { id: 'profile', label: 'Profile' },
-  { id: 'facing', label: 'Face to face' },
-  { id: 'overlay', label: 'Overlay' },
-  { id: 'above', label: 'From above' },
+  { id: 'front', label: t('Side by side') },
+  { id: 'profile', label: t('Profile') },
+  { id: 'facing', label: t('Face to face') },
+  { id: 'overlay', label: t('Overlay') },
+  { id: 'above', label: t('From above') },
 ];
 
 export interface BustData {
@@ -189,8 +190,8 @@ export class BustExhibit implements Exhibit {
     const chips = (g: Guides, unit: Unit, i: number, at: THREE.Vector3, anchor: 'c' | 'l' | 'r' = 'c') => {
       const kind = i === 0 ? 'you' : 'ref';
       const z = sizes[i];
-      g.label(at, `${len(z.bust, unit)} bust`, kind, anchor, 0, -42);
-      g.label(at, `${len(z.under, unit)} under`, kind, anchor, 0, -16);
+      g.label(at, t`${len(z.bust, unit)} bust`, kind, anchor, 0, -42);
+      g.label(at, t`${len(z.under, unit)} under`, kind, anchor, 0, -16);
     };
     const top = (i: number) => this.rigs[i].torso.height + PLINTH + 0.4;
     const common = { padX: 0, padTop: 64 };

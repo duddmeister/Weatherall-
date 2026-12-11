@@ -1,3 +1,4 @@
+import { lang, t } from '../i18n';
 import { fromCm, num, type Unit } from '../lib/units';
 
 export interface Track {
@@ -13,7 +14,7 @@ const W = 340;
 const H = 176;
 const M = { left: 34, right: 44, top: 12, bottom: 26 };
 
-const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const day = (at: number) => new Date(at).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
 
 /** Tick values on round numbers that cover a range in a handful of steps. */
 function ticks(lo: number, hi: number): number[] {
@@ -30,7 +31,7 @@ function ticks(lo: number, hi: number): number[] {
  * line, and a readout for any date under the pointer.
  */
 export function renderHistory(host: HTMLElement, times: number[], tracks: Track[], unit: Unit): void {
-  const all = tracks.flatMap((t) => t.values.map((v) => fromCm(v, unit)));
+  const all = tracks.flatMap((tr) => tr.values.map((v) => fromCm(v, unit)));
   const pad = (Math.max(...all) - Math.min(...all)) * 0.12 || 0.5;
   const lo = Math.min(...all) - pad;
   const hi = Math.max(...all) + pad;
@@ -51,7 +52,7 @@ export function renderHistory(host: HTMLElement, times: number[], tracks: Track[
 
   const last = times.length - 1;
   // Where the two lines end close together, ease their end labels apart.
-  const ends = tracks.map((t) => y(t.values[last]));
+  const ends = tracks.map((tr) => y(tr.values[last]));
   if (ends.length === 2 && Math.abs(ends[0] - ends[1]) < 12) {
     const mid = (ends[0] + ends[1]) / 2;
     const up = ends[0] <= ends[1] ? 0 : 1;
@@ -59,10 +60,10 @@ export function renderHistory(host: HTMLElement, times: number[], tracks: Track[
     ends[1 - up] = mid + 6;
   }
   const lines = tracks
-    .map((t, k) => {
-      const path = t.values.map((v, i) => `${i ? 'L' : 'M'}${f(x(i))},${f(y(v))}`).join('');
-      const dots = t.values.map((v, i) => `<circle class="h-dot h-s${t.slot}" cx="${f(x(i))}" cy="${f(y(v))}" r="4"/>`).join('');
-      return `<path class="h-line h-s${t.slot}" d="${path}"/>${dots}<text class="c-label c-you" x="${f(x(last) + 8)}" y="${f(ends[k] + 4)}">${num(t.values[last], unit)}</text>`;
+    .map((tr, k) => {
+      const path = tr.values.map((v, i) => `${i ? 'L' : 'M'}${f(x(i))},${f(y(v))}`).join('');
+      const dots = tr.values.map((v, i) => `<circle class="h-dot h-s${tr.slot}" cx="${f(x(i))}" cy="${f(y(v))}" r="4"/>`).join('');
+      return `<path class="h-line h-s${tr.slot}" d="${path}"/>${dots}<text class="c-label c-you" x="${f(x(last) + 8)}" y="${f(ends[k] + 4)}">${num(tr.values[last], unit)}</text>`;
     })
     .join('');
 
@@ -71,10 +72,10 @@ export function renderHistory(host: HTMLElement, times: number[], tracks: Track[
     (last > 0 ? `<text class="c-num" x="${f(x(last))}" y="${H - 8}" text-anchor="end">${day(t1)}</text>` : '');
 
   host.innerHTML = `
-    <div class="h-legend">${tracks.map((t) => `<span><i class="h-key h-s${t.slot}"></i>${t.label}</span>`).join('')}<span class="h-unit">${unit}</span></div>
+    <div class="h-legend">${tracks.map((tr) => `<span><i class="h-key h-s${tr.slot}"></i>${tr.label}</span>`).join('')}<span class="h-unit">${unit}</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tracks
-      .map((t) => `${t.label} from ${num(t.values[0], unit)} to ${num(t.values[last], unit)} ${unit}`)
-      .join('; ')}, over ${times.length} saved dates.">
+      .map((tr) => t`${tr.label} from ${num(tr.values[0], unit)} to ${num(tr.values[last], unit)} ${unit}`)
+      .join('; ')}. ${t`${times.length} saved dates.`}">
       ${grid}
       <line class="c-axis" x1="${M.left}" x2="${W - M.right}" y1="${H - M.bottom}" y2="${H - M.bottom}"/>
       ${dates}
@@ -96,7 +97,7 @@ export function renderHistory(host: HTMLElement, times: number[], tracks: Track[
     cross.setAttribute('x2', f(x(i)));
     cross.removeAttribute('hidden');
     tip.hidden = false;
-    tip.textContent = `${day(times[i])}: ${tracks.map((t) => `${t.label.toLowerCase()} ${num(t.values[i], unit)}`).join(', ')} ${unit}`;
+    tip.textContent = `${day(times[i])}: ${tracks.map((tr) => `${tr.label.toLowerCase()} ${num(tr.values[i], unit)}`).join(', ')} ${unit}`;
     const left = (x(i) / W) * r.width;
     tip.style.left = `${left}px`;
     tip.dataset.side = left > r.width / 2 ? 'left' : 'right';

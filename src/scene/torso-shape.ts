@@ -23,6 +23,8 @@ export interface BustForm {
   skew: number;
   /** -1 set close together, +1 set wide apart. */
   spread: number;
+  /** How they sit: -1 held high, as in a firm bra; +1 hanging low. Left out or 0, the model's own guess for the size. */
+  sag?: number;
 }
 
 export const EVEN: BustForm = { skew: 0, spread: 0 };
@@ -148,6 +150,9 @@ function shapeAt(under: number, bust: number, projection: number, form: BustForm
   const a = under / UNIT_PERIMETER;
   const fold = 7 * kv;
   const p = projection;
+  // More or less than the usual sag for the size, and never so much that it hangs past the foot of the model.
+  const hang = 1 + 0.9 * Math.min(1, Math.max(-1, form.sag ?? 0));
+  const settle = (sag: number) => Math.min(sag * hang, fold * 0.85);
   const apex = fold + 5.3 * kv + 0.25 * p;
   const top = fold + 17.5 * kv;
   return {
@@ -162,8 +167,8 @@ function shapeAt(under: number, bust: number, projection: number, form: BustForm
     projection: p,
     pL: p * (1 + d),
     pR: p * (1 - d),
-    sagL: sagOf(p * (1 + d)),
-    sagR: sagOf(p * (1 - d)),
+    sagL: settle(sagOf(p * (1 + d))),
+    sagR: settle(sagOf(p * (1 - d))),
     spacing,
     rIn: spacing - 0.018 * under,
     rOut: 0.07 * under + 0.13 * p,
@@ -454,4 +459,50 @@ export function bustForVolume(under: number, volume: number, form: BustForm = EV
     }
   }
   return bust;
+}
+
+/**
+ * How much of the tape round the fullest part lies on each side of the body: from the middle of
+ * the chest, over the breast, to the middle of the back. Left is +x. The two add up to the bust.
+ */
+export function sideTapes(s: Shape, phis = SOLVE_PHIS): [left: number, right: number] {
+  const hull = tapePath(sectionAt(s, fullest(s), phis));
+  let left = 0;
+  let right = 0;
+  for (let i = 0; i < hull.length; i += 2) {
+    const j = (i + 2) % hull.length;
+    const x0 = hull[i];
+    const x1 = hull[j];
+    const length = Math.hypot(x1 - x0, hull[j + 1] - hull[i + 1]);
+    // A stretch of tape that crosses the middle is shared out at the point where it crosses.
+    const onLeft = x0 >= 0 && x1 >= 0 ? 1 : x0 <= 0 && x1 <= 0 ? 0 : Math.max(x0, x1) / (Math.abs(x0) + Math.abs(x1));
+    left += length * onLeft;
+    right += length * (1 - onLeft);
+  }
+  return [left, right];
+}
+
+/**
+ * The difference between the two breasts that gives a measured difference between the two sides.
+ * Each side is measured as `sideTapes` has it. Returns the skew for a `BustForm`: how much larger
+ * the left is than the right, as a fraction, negative when the right is larger.
+ */
+export function skewForSides(under: number, left: number, right: number, form: BustForm = EVEN): number {
+  const size = { under, bust: left + right };
+  const want = left - right;
+  const miss = (skew: number) => {
+    const [l, r] = sideTapes(solveShape(size, { ...form, skew }));
+    return l - r - want;
+  };
+  let lo = -0.6;
+  let hi = 0.6;
+  // The model cannot be made more lopsided than this: give the most it can.
+  if (miss(lo) >= 0) return lo;
+  if (miss(hi) <= 0) return hi;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    if (miss(mid) < 0) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(((lo + hi) / 2) * 1000) / 1000;
 }

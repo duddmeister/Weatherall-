@@ -1,5 +1,6 @@
 import { clamp } from '../state';
 import { decimals, fromCm, toCm, type Unit } from '../lib/units';
+import { t } from '../i18n';
 
 /** One step of a measuring guide: a drawing, what to do, and sometimes a number to write down. */
 export interface GuideStep {
@@ -35,7 +36,7 @@ export function openGuide(steps: GuideStep[], unit: Unit): void {
   };
   const show = () => {
     const s = steps[at];
-    $('guide-count').textContent = `Step ${at + 1} of ${steps.length}`;
+    $('guide-count').textContent = t`Step ${at + 1} of ${steps.length}`;
     $('guide-title').textContent = s.title;
     $('guide-art').innerHTML = s.art;
     $('guide-text').textContent = s.text;
@@ -47,7 +48,7 @@ export function openGuide(steps: GuideStep[], unit: Unit): void {
       input.value = fromCm(s.field.get(), unit).toFixed(decimals(unit));
     }
     $('guide-back').hidden = at === 0;
-    $('guide-next').textContent = at === steps.length - 1 ? 'Done' : 'Next';
+    $('guide-next').textContent = at === steps.length - 1 ? t('Done') : t('Next');
   };
   const close = () => {
     box.hidden = true;

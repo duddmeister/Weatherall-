@@ -49,6 +49,8 @@ only thing stored is your own numbers in that browser's or app's local storage.
 - **Privacy.** A PIN (and fingerprint, in the Android app) that opens the app and locks it again
   when you leave it, and a switch that blurs every figure on screen.
 - **Save a picture** of the comparison to keep or send.
+- **Five languages**: English, Spanish, French, German and Portuguese. The app starts in the
+  phone's language when it has it, and the choice can be changed under Models.
 - **Touchable models**: drag to bend or move them and let go to watch them spring back, tap to knock
   them, drag the background to orbit, pinch or scroll to zoom, double-tap to reset.
 - **cm or inches**, six skin tones, light and dark.
@@ -107,6 +109,29 @@ Building locally needs Node 24, JDK 21 and the Android SDK:
 npm run android:sync
 cd android && ./gradlew assembleRelease
 ```
+
+### Languages
+
+The English text in the source is the key. `t('Save')` or ``t`looks ${n}` `` (in `src/i18n.ts`)
+looks the sentence up in the table for the language in use, and falls back to the English. Text
+written straight into markup (`index.html`, and the cards each mode builds) is translated in place
+when it is put on the page, by looking each run of text up as it stands. Numbers take a decimal
+comma and ordinals their local form outside English.
+
+The language is settled once, when the page loads; choosing another saves the choice and reloads.
+
+- Tables are `src/i18n/<language>.json`, mapping each English string to its translation.
+  Placeholders are written `{0}`, `{1}` so a translation can reorder them.
+- `node scripts/i18n.mjs missing` lists what each table lacks, and `node scripts/i18n-check.mjs de`
+  checks one table. The unit tests fail if any table is missing a string, has one the app no longer
+  uses, or has lost a placeholder or a tag.
+- After changing text in markup, re-collect it: build, serve with `npx vite preview --port 4173`,
+  then `node scripts/i18n-dom.mjs` (it needs Playwright, which is not a dependency of the project).
+- To add a language: add it to `LANGS` and `TABLES` in `src/i18n.ts`, to `LANGS` in
+  `scripts/i18n.mjs`, give it an ordinal form in `src/lib/stats.ts`, and add its table.
+
+The four translations were written by an AI model and have not been reviewed by native speakers.
+Paper titles and citations are left in their original language.
 
 ### Signing with your own key
 

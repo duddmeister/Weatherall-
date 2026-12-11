@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { t } from './i18n';
 
 /**
  * Self-update for the Android app.
@@ -121,7 +122,7 @@ export async function checkForUpdate(report: (state: UpdateState) => void): Prom
 
     report({ kind: 'checking' });
     const res = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    if (!res.ok) throw new Error(t`GitHub answered ${res.status}`);
     const release = parseRelease(await res.json());
     if (!release) throw new Error('the newest release is not one of ours');
 

@@ -15,14 +15,14 @@
     <div id="app">
       <header class="top">
         <div class="brand">
-          <span class="brand-name">Calibre</span>
+          <span class="brand-name" translate="no">Calibre</span>
           <span class="brand-line">Your measurements against published studies</span>
         </div>
         <div class="top-controls">
           <div class="seg seg-small" role="group" aria-label="What to compare" id="mode"></div>
           <div class="seg seg-small seg-mono" role="group" aria-label="Units" id="unit">
-            <button type="button" data-v="cm">cm</button>
-            <button type="button" data-v="in">in</button>
+            <button type="button" data-v="cm" translate="no">cm</button>
+            <button type="button" data-v="in" translate="no">in</button>
           </div>
         </div>
       </header>
@@ -78,6 +78,10 @@
               <span>Real size <span class="soft" id="true-state"></span></span>
               <button type="button" class="btn btn-quiet" id="calibrate-open">Calibrate</button>
             </div>
+            <label class="look-row" for="lang">
+              <span>Language</span>
+              <select id="lang" aria-label="Language"></select>
+            </label>
           </div>
         </section>
 
@@ -215,8 +219,8 @@
         <div id="photo-intro" class="sheet-part">
           <div class="art" id="photo-art"></div>
           <ol class="facts">
-            <li>Hold a bank card beside it, <b>the same distance from the camera</b>. Nearer things look bigger.</li>
-            <li>Take the picture <b>square-on from the side</b>, with both in frame.</li>
+            <li data-t>Hold a bank card beside it, <b>the same distance from the camera</b>. Nearer things look bigger.</li>
+            <li data-t>Take the picture <b>square-on from the side</b>, with both in frame.</li>
             <li>Then mark the two ends of the card's long edge, and the ends of what you are measuring.</li>
           </ol>
           <p class="fine">
