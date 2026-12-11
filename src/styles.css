@@ -368,11 +368,40 @@ h2 {
 }
 
 .seg-small button {
-  padding: 4px 12px;
+  padding: 4px 11px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.seg-mono button {
   font: 600 12.5px/1.4 var(--font-mono);
 }
 
+.top-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+@media (max-width: 380px) {
+  .top {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .seg-small button {
+    padding: 4px 8px;
+  }
+}
+
 /* Measurement fields: a big readout over a slide-rule scale. */
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
 .field {
   display: flex;
@@ -416,6 +445,10 @@ h2 {
   -moz-appearance: textfield;
   appearance: textfield;
   box-sizing: content-box;
+}
+
+.readout.wide input {
+  width: 5.2ch;
 }
 
 .readout input::-webkit-outer-spin-button,
@@ -509,6 +542,20 @@ h2 {
   box-shadow: 0 2px 5px rgb(0 0 0 / 0.14);
 }
 
+.tape[data-tone='ref'] input[type='range']::-webkit-slider-thumb {
+  border-color: var(--ref);
+  background:
+    linear-gradient(90deg, transparent 11px, var(--ref) 11px 13px, transparent 13px),
+    color-mix(in srgb, var(--ref) 14%, transparent);
+}
+
+.tape[data-tone='ref'] input[type='range']::-moz-range-thumb {
+  border-color: var(--ref);
+  background:
+    linear-gradient(90deg, transparent 10px, var(--ref) 10px 13px, transparent 13px),
+    color-mix(in srgb, var(--ref) 14%, transparent);
+}
+
 .tape input[type='range']:focus-visible {
   outline: none;
 }
@@ -563,6 +610,31 @@ h2 {
 .more b {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* Picking a bra size instead of measuring */
+
+.bra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.bra span {
+  flex: 1;
+}
+
+.bra select {
+  width: auto;
+  padding: 7px 10px;
+}
+
+[data-custom]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 /* Reference study */

@@ -1,0 +1,244 @@
+import {
+  braSize,
+  BUST_STUDIES,
+  fromBraSize,
+  resolveBust,
+  UK_BANDS,
+  UK_CUPS,
+  VOLUME_CONTEXT,
+  type BustReference,
+} from '../data/bust';
+import { METHOD_LABEL } from '../data/studies';
+import { percentDiff } from '../lib/stats';
+import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
+import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
+import { breastVolume, solveShape, type BustSize } from '../scene/torso-shape';
+import { BUST_LIMITS, clamp, type Compare } from '../state';
+import { differenceRows, mark, pick, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
+import type { App, Mode, Source } from './mode';
+
+/** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
+function settle(size: BustSize, changed: keyof BustSize): BustSize {
+  const under = clamp(size.under, BUST_LIMITS.under);
+  let bust = clamp(size.bust, BUST_LIMITS.bust);
+  if (bust < under) bust = changed === 'under' ? under : Math.max(bust, under);
+  return { under, bust };
+}
+
+export class BustMode implements Mode {
+  readonly id = 'bust';
+  readonly label = 'Breasts';
+  readonly views = BUST_VIEWS;
+  readonly exhibit: BustExhibit | null;
+
+  private root!: HTMLElement;
+  private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField };
+
+  constructor(private readonly app: App) {
+    this.exhibit = app.kit ? new BustExhibit(app.kit) : null;
+  }
+
+  private get s() {
+    return this.app.state.bust;
+  }
+
+  view(): string {
+    return this.s.view;
+  }
+
+  setView(id: string): void {
+    this.app.update((s) => (s.bust.view = id as BustView));
+  }
+
+  hint(): string {
+    return 'Drag a breast to move it. Drag around to turn the view.';
+  }
+
+  referenceLabel(): string {
+    return this.s.compare === 'custom' ? 'Custom size' : `${resolveBust(this.s.study).study.label} average`;
+  }
+
+  private target(ref: BustReference): BustSize {
+    return this.s.compare === 'custom' ? this.s.custom : { under: ref.under.mean, bust: ref.bust.mean };
+  }
+
+  mount(panel: HTMLElement): void {
+    this.root = panel;
+    const sizePicker = (key: string) => `
+      <div class="bra" data-bra="${key}">
+        <span>Or pick a UK size</span>
+        <select data-band aria-label="Band">${UK_BANDS.map((b) => `<option value="${b}">${b}</option>`).join('')}</select>
+        <select data-cup aria-label="Cup">${UK_CUPS.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select>
+      </div>`;
+    panel.innerHTML = `
+      <section class="card" aria-labelledby="b-measure">
+        <div class="card-head">
+          <h2 id="b-measure">Your measurements</h2>
+          <span class="tag" data-example>Example values</span>
+        </div>
+        <div class="fields" data-fields></div>
+        <p class="tape-key"><i class="notch"></i> marks what you are comparing against</p>
+        ${sizePicker('mine')}
+        <p class="fine" data-nearest></p>
+        <details class="more">
+          <summary>How to measure so the comparison is fair</summary>
+          <ul>
+            <li><b>Under-bust:</b> around the ribcage directly under the breasts, tape level and snug, after breathing out.</li>
+            <li><b>Bust:</b> around the fullest part, tape level and not pulled tight. Without a bra, or in an unpadded one.</li>
+            <li>Bra sizes differ from brand to brand, so two tape measurements say more than a label.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="b-ref">
+        <h2 id="b-ref">Compare against</h2>
+        <div class="seg" role="group" aria-label="Compare against" data-compare>
+          <button type="button" data-v="study">Study average</button>
+          <button type="button" data-v="custom">Custom size</button>
+        </div>
+        <div data-custom hidden>
+          <div class="fields" data-custom-fields></div>
+          ${sizePicker('custom')}
+        </div>
+        <p class="note" data-custom-note hidden>Percentiles further down still come from a study:</p>
+        <select data-study aria-label="Reference study"></select>
+        <div class="study" data-meta></div>
+      </section>
+
+      <section class="card" aria-labelledby="b-diff">
+        <h2 id="b-diff">The difference</h2>
+        <div class="cmp" data-cmp></div>
+        <p class="fine">
+          Volume is the model's own estimate for one breast, worked out from the shape that fits your two
+          measurements. It is a guide, not a measurement: real breasts of the same size differ in shape.
+          For scale, 385 Turkish students averaged 407 mL a breast, and across 356 Australian women volumes
+          ran from 48 to 3,100 mL.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="b-pct">
+        <h2 id="b-pct">Where you fall</h2>
+        <div class="pcts" data-pct></div>
+      </section>`;
+
+    const setMine = (key: keyof BustSize) => (cm: number) =>
+      this.app.update((s) => {
+        s.bust.size = settle({ ...s.bust.size, [key]: cm }, key);
+        s.bust.edited = true;
+      });
+    const setCustom = (key: keyof BustSize) => (cm: number) =>
+      this.app.update((s) => (s.bust.custom = settle({ ...s.bust.custom, [key]: cm }, key)));
+    this.fields = {
+      under: new TapeField({ id: 'b-under', label: 'Under-bust', soft: 'around the ribcage', tone: 'you', wide: true, onInput: setMine('under') }),
+      bust: new TapeField({ id: 'b-bust', label: 'Bust', soft: 'around the fullest part', tone: 'you', wide: true, onInput: setMine('bust') }),
+      refUnder: new TapeField({ id: 'b-ref-under', label: 'Under-bust', tone: 'ref', wide: true, onInput: setCustom('under') }),
+      refBust: new TapeField({ id: 'b-ref-bust', label: 'Bust', tone: 'ref', wide: true, onInput: setCustom('bust') }),
+    };
+    this.q('[data-fields]').append(this.fields.under.el, this.fields.bust.el);
+    this.q('[data-custom-fields]').append(this.fields.refUnder.el, this.fields.refBust.el);
+
+    pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.bust.compare = v as Compare)));
+    const select = this.q<HTMLSelectElement>('[data-study]');
+    select.addEventListener('change', () => this.app.update((s) => (s.bust.study = select.value)));
+
+    for (const key of ['mine', 'custom'] as const) {
+      const box = this.q(`[data-bra="${key}"]`);
+      const band = box.querySelector<HTMLSelectElement>('[data-band]')!;
+      const cup = box.querySelector<HTMLSelectElement>('[data-cup]')!;
+      const apply = () =>
+        this.app.update((s) => {
+          const size = settle(fromBraSize(Number(band.value), Number(cup.value)), 'bust');
+          if (key === 'mine') {
+            s.bust.size = size;
+            s.bust.edited = true;
+          } else {
+            s.bust.custom = size;
+          }
+        });
+      band.addEventListener('change', apply);
+      cup.addEventListener('change', apply);
+    }
+  }
+
+  private q<T extends HTMLElement = HTMLElement>(selector: string): T {
+    return this.root.querySelector<T>(selector)!;
+  }
+
+  render(): void {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const ref = resolveBust(s.study);
+    const me = s.size;
+    const target = this.target(ref);
+    const custom = s.compare === 'custom';
+
+    mark(this.q('[data-compare]'), s.compare);
+    this.q('[data-example]').hidden = s.edited;
+    this.q('[data-custom]').hidden = !custom;
+    this.q('[data-custom-note]').hidden = !custom;
+
+    this.fields.under.update({ value: me.under, limits: BUST_LIMITS.under, unit: u, notch: target.under });
+    this.fields.bust.update({ value: me.bust, limits: BUST_LIMITS.bust, unit: u, notch: target.bust });
+    this.fields.refUnder.update({ value: s.custom.under, limits: BUST_LIMITS.under, unit: u });
+    this.fields.refBust.update({ value: s.custom.bust, limits: BUST_LIMITS.bust, unit: u });
+
+    const mine = braSize(me.under, me.bust);
+    const theirs = braSize(target.under, target.bust);
+    const show = (key: string, size: typeof mine) => {
+      const box = this.q(`[data-bra="${key}"]`);
+      const band = box.querySelector<HTMLSelectElement>('[data-band]')!;
+      const cup = box.querySelector<HTMLSelectElement>('[data-cup]')!;
+      if (document.activeElement !== band) band.value = String(size.band);
+      if (document.activeElement !== cup) cup.value = String(size.cup);
+    };
+    show('mine', mine);
+    show('custom', braSize(s.custom.under, s.custom.bust));
+    const sizes = (b: typeof mine) => `UK ${b.uk}, US ${b.us}, EU ${b.eu}`;
+    this.q('[data-nearest]').textContent = `Nearest sizes for you: ${sizes(mine)}. For the comparison: ${sizes(theirs)}. Labels vary by brand.`;
+
+    this.q('[data-study]').innerHTML = BUST_STUDIES.map(
+      (st) => `<option value="${st.id}"${st.id === ref.study.id ? ' selected' : ''}>${st.label} · ${st.region}</option>`,
+    ).join('');
+    this.q('[data-meta]').innerHTML = studyMeta({
+      method: METHOD_LABEL[ref.study.method],
+      methodClass: ref.study.method,
+      population: ref.study.population,
+      figures: [
+        { label: 'Average under-bust', value: len(ref.under.mean, u), n: ref.under.n },
+        { label: 'Average bust', value: len(ref.bust.mean, u), n: ref.bust.n },
+      ],
+      notes: [ref.under.note, ref.bust.note, ref.study.caveat],
+    });
+
+    const myVol = breastVolume(solveShape(me));
+    const refVol = breastVolume(solveShape(target));
+    const myGap = me.bust - me.under;
+    const refGap = target.bust - target.under;
+    const pct = (a: number, b: number) => (b > 0 ? signedPct(percentDiff(a, b)) : '');
+    this.q('[data-cmp]').innerHTML = differenceRows([
+      { name: 'Under-bust', mine: me.under, theirs: target.under, show: (v) => len(v, u), delta: signedLen(me.under - target.under, u), pct: pct(me.under, target.under) },
+      { name: 'Bust', mine: me.bust, theirs: target.bust, show: (v) => len(v, u), delta: signedLen(me.bust - target.bust, u), pct: pct(me.bust, target.bust) },
+      { name: 'Bust over under-bust', mine: myGap, theirs: refGap, show: (v) => len(v, u), delta: signedLen(myGap - refGap, u), pct: pct(myGap, refGap) },
+      { name: 'Volume, one breast', mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: pct(myVol, refVol) },
+    ]);
+
+    renderPercentiles(
+      this.q('[data-pct]'),
+      [
+        { name: 'Under-bust', more: 'Larger', people: 'women', value: me.under, mean: ref.under.mean, sd: ref.under.sd, note: ref.under.note },
+        { name: 'Bust', more: 'Larger', people: 'women', value: me.bust, mean: ref.bust.mean, sd: ref.bust.sd, note: ref.bust.note },
+      ],
+      u,
+    );
+
+    this.exhibit?.set({ user: me, ref: target, unit: u, view: s.view, tone: this.app.state.tone, guides: this.app.state.guides });
+  }
+
+  sources(): Source[] {
+    return [...BUST_STUDIES, ...VOLUME_CONTEXT].map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
+  }
+
+  smallPrint(): string {
+    return 'Both sets of averages come from adult women serving in an army, who are younger and leaner than the population at large; sources that measure both figures in everyday women, with the spread, are scarce. Percentiles assume a bell-shaped spread around each average. This is for information, not diagnosis. If a change in your breasts worries you, a GP is the right person to ask.';
+  }
+}

@@ -1,22 +1,24 @@
 # Calibre
 
-A private size comparison tool. Enter a length and girth, pick a published study, and see two
-to-scale 3D models next to each other, with the differences worked out and your percentile on a
-bell curve.
+A private body-size comparison tool with two modes: **penis** and **breasts**. Enter two tape
+measurements, pick a published study (or type in any size to compare against), and see two to-scale
+3D models next to each other, with the differences worked out and your percentile on a bell curve.
 
-Everything runs in the browser. Nothing is sent anywhere, the fonts are bundled, and the only thing
-stored is your own numbers in that browser's local storage.
+Everything runs on the device. The fonts are bundled, nothing about you is sent anywhere, and the
+only thing stored is your own numbers in that browser's or app's local storage.
 
 ## What it does
 
-- **Measurements** in cm or inches, for erect, flaccid and stretched states.
-- **Seven reference sources**, each labelled with who was measured and how (see below).
-- **Five comparison views**: side by side, stacked, tip to tip, overlay (the reference as an outline
-  over your model) and cross-section (a mid-shaft slice with the anatomy drawn on the cut face).
-- **Differences** in length, girth and volume, absolute and as a percentage.
-- **Percentiles** for length and girth with a bell curve you can scrub.
-- **Touchable models**: drag one to bend it and let go to watch it spring back, tap to knock it, drag
-  the background to orbit, pinch or scroll to zoom, double-tap to reset. The two models collide.
+- **Two modes**, switched at the top. Penis: length and girth, erect, flaccid or stretched.
+  Breasts: under-bust and bust, or pick a bra size and it fills them in.
+- **Compare against** a study's average or a **custom size** you enter.
+- **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section.
+  Breasts: side by side, profile, face to face, overlay, from above.
+- **Differences**, absolute and as a percentage, including volume.
+- **Percentiles** for both measurements, with a bell curve you can scrub.
+- **Touchable models**: drag to bend or move them and let go to watch them spring back, tap to knock
+  them, drag the background to orbit, pinch or scroll to zoom, double-tap to reset.
+- **cm or inches**, six skin tones, light and dark.
 
 The camera has no perspective on purpose, so a model nearer the viewer never looks bigger than it is.
 
@@ -87,14 +89,40 @@ Things worth knowing about the numbers:
 - Per-country "league tables" found online are mostly self-reported or of unclear origin, so they
   are left out.
 
-## How the models work
+### Breast mode
 
-- `src/scene/body.ts` builds each model as a surface of revolution with the asymmetries that make it
-  read as anatomy. Axial length and mid-shaft circumference are exact; the rest is proportion.
-- `src/scene/chain.ts` is the physics: a chain of points solved with position-based dynamics, held
-  to its rest line by springs. The surface is re-wrapped around the chain's curve every frame.
-- `src/scene/layouts.ts` defines each comparison view; `src/scene/guides.ts` draws the rulers and
-  dimension lines.
+Figures are in `src/data/bust.ts`.
+
+| Source | Who | Under-bust | Bust |
+| --- | --- | --- | --- |
+| Coltman et al. 2022, *Front Sports Act Living* | Women in the Australian Army | 76.5 ± 5.9 cm | 90.7 ± 7.5 cm |
+| ANSUR II, 2012 (US Army Natick TR-15/007) | 1,986 women in the US Army | not measured | 94.7 ± 8.3 cm |
+
+- **This data is thinner than the other mode's.** Sources that measure both figures in everyday
+  women, and report the spread, are scarce: most "average bra size" numbers come from retailers'
+  sales. Both sources here are army samples, who are younger and leaner than the population at
+  large, and the app says so on screen. The Coltman figures are as tabulated in the paper, which sets
+  its 97 measured soldiers beside the Australian Army's own survey.
+- **ANSUR II did not measure under-bust**, so the Coltman figure stands in, with a note.
+- **Bra sizes** follow the European standard (EN 13402), which defines them from the two tape
+  measurements; UK and US labels are the usual chart equivalents. Brands cut differently.
+- **Volume is the model's estimate, not a measurement.** The chest model is built so that a tape
+  around it gives back exactly the two numbers entered (the tape bridges the gap between the breasts,
+  as a real one does); the volume is what that shape holds. Its proportions are tuned so each cup at
+  a 75 band lands in the range usually quoted for it, about 240 mL at A to about 700 mL at E.
+  For scale, 385 Turkish students averaged 407 mL a breast (Avşar 2010), and across 356 Australian
+  women volumes ran from 48 to 3,100 mL (Coltman 2017).
+
+## How it is put together
+
+- `src/scene/stage.ts` is the 3D view: lights, the camera, touch, and whichever exhibit is on show.
+- `src/scene/pair.ts` is the penis exhibit. `body.ts` builds each model as a surface of revolution
+  with the asymmetries that make it read as anatomy; axial length and mid-shaft circumference are
+  exact. `chain.ts` is its physics, a chain of points solved with position-based dynamics.
+- `src/scene/bust.ts` is the breast exhibit. `torso-shape.ts` holds the geometry and the solver that
+  fits the shape to the two tape measurements; `torso.ts` turns it into a mesh. Each breast moves on
+  a damped spring whose pace depends on its size.
+- `src/modes/` has the panel for each mode; `src/ui/kit.ts` the pieces they share.
 - `src/lib/stats.ts` has the normal CDF, percentiles and volume.
 
 This is for information, not diagnosis.
