@@ -11,17 +11,32 @@ only thing stored is your own numbers in that browser's or app's local storage.
 
 - **Two modes**, switched at the top. Penis: length and girth, erect, flaccid or stretched,
   circumcised or not. Breasts: under-bust and bust, or pick a bra size and it fills them in.
-- **Compare against** a study's average or a **custom size** you enter, with buttons that jump the
-  custom size to the study's 5th, 25th, 75th, 95th or 99th percentile.
-- **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section.
-  Breasts: side by side, profile, face to face, overlay, from above.
-- **Differences**, absolute and as a percentage, including volume.
-- **Percentiles** for both measurements, with a bell curve you can scrub.
+- **Your own shape.** Penis: curve up, down or sideways, thicker at the base or the tip. Breasts:
+  one side larger than the other, set closer together or wider apart.
+- **Compare against** a study's average, a **custom size** (with buttons that jump it to the
+  study's 5th, 25th, 75th, 95th or 99th percentile), or a set you saved earlier.
+- **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section, and
+  flaccid to erect, which plays one model changing between the two states. Breasts: side by side,
+  profile, face to face, overlay, from above.
+- **Real size.** Match a bank card to the screen once and the models can be shown at their true
+  physical size.
+- **Objects for scale.** A battery, tennis ball, bank card, drinks can, phone or wine bottle can
+  stand beside the models.
+- **Differences**, absolute and as a percentage, including volume, and **percentiles** for both
+  measurements with a bell curve you can scrub.
+- **Fit results.** A condom size from erect girth; for bras, the nearest size, sister sizes, and a
+  check of the size you wear against what you measure.
+- **Saved sets and history.** Keep named sets of measurements; the same name on different days
+  draws as a line over time.
+- **Privacy.** A PIN (and fingerprint, in the Android app) that opens the app and locks it again
+  when you leave it, and a switch that blurs every figure on screen.
+- **Save a picture** of the comparison to keep or send.
 - **Touchable models**: drag to bend or move them and let go to watch them spring back, tap to knock
   them, drag the background to orbit, pinch or scroll to zoom, double-tap to reset.
 - **cm or inches**, six skin tones, light and dark.
 
-The camera has no perspective on purpose, so a model nearer the viewer never looks bigger than it is.
+The camera has no perspective on purpose, so a model nearer the viewer never looks bigger than it
+is. That is also what makes real size exact.
 
 ## Run it
 
@@ -56,6 +71,9 @@ updates itself.
   your own app; use a private key before publishing to a store.
 - **Privacy:** cloud backup of app data is off, and the only network request the app makes is the
   update check.
+- **Native extras:** fingerprint unlock (`@capgo/capacitor-native-biometric`) and the share sheet
+  for pictures (`@capacitor/share`, `@capacitor/filesystem`). `src/native.ts` wraps them so the web
+  version falls back to the PIN and to showing the picture.
 
 Building locally needs Node 24, JDK 21 and the Android SDK:
 
@@ -130,7 +148,11 @@ Figures are in `src/data/bust.ts`.
   fits the shape to the two tape measurements, including how far each breast hangs under its own
   weight; `torso.ts` turns it into a mesh. Each breast moves on a damped spring whose pace depends
   on its size.
-- `src/modes/` has the panel for each mode; `src/ui/kit.ts` the pieces they share.
+- `src/scene/props.ts` builds the objects for scale. Real size and pictures live in `stage.ts`.
+- `src/modes/` has the panel for each mode; `src/ui/kit.ts` the pieces they share, `src/ui/history.ts`
+  the chart of saved sets over time, and `src/lib/fit.ts` the fit rules.
+- The PIN is kept only as a salted hash and guards the screen, not the storage. Saved sets live in
+  the same local storage as everything else.
 - `src/lib/stats.ts` has the normal CDF, percentiles and volume.
 
 This is for information, not diagnosis.

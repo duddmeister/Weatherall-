@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Guides } from './guides';
+import { Guides, type Inks } from './guides';
 import { buildProp, propById, type Prop } from './props';
 import { makeSkinBump } from './skin';
 import { len, type Unit } from '../lib/units';
@@ -251,6 +251,59 @@ export class Stage {
     this.pan.set(0, 0);
     this.frameCamera();
     this.wake();
+  }
+
+  /**
+   * A picture of the scene as it is on screen: the models on the stage's own
+   * background, the labels unless `bare`, and the caption lines underneath.
+   */
+  snapshot(caption: string[], bare: boolean): HTMLCanvasElement {
+    const css = getComputedStyle(this.canvas);
+    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const inks: Inks = {
+      ink: token('--ink', '#131c22'),
+      soft: token('--ink-2', '#55626c'),
+      surface: token('--surface', '#fbfcfc'),
+      line: token('--line-2', '#b3bdc5'),
+      you: token('--you', '#257de0'),
+      ref: token('--ref', '#f47230'),
+    };
+    const scale = this.renderer.getPixelRatio();
+    const w = Math.round(this.width * scale);
+    const h = Math.round(this.height * scale);
+    const foot = caption.length ? Math.round((26 + caption.length * 21) * scale) : 0;
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h + foot;
+    const ctx = out.getContext('2d')!;
+
+    const glow = ctx.createRadialGradient(w / 2, h * 0.38, 0, w / 2, h * 0.38, Math.max(w, h) * 0.85);
+    glow.addColorStop(0, token('--stage-hi', '#fbfcfd'));
+    glow.addColorStop(1, token('--stage-lo', '#cdd5db'));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    // The drawing buffer is only readable in the same breath as it is drawn.
+    this.renderer.render(this.scene, this.camera);
+    ctx.drawImage(this.canvas, 0, 0, w, h);
+    const mono = token('--font-mono', 'monospace');
+    if (!bare) this.guides.paint(ctx, scale, inks, mono);
+
+    if (foot) {
+      ctx.fillStyle = inks.surface;
+      ctx.fillRect(0, h, w, foot);
+      ctx.fillStyle = inks.line;
+      ctx.fillRect(0, h, w, scale);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const body = token('--font-body', 'sans-serif');
+      caption.forEach((line, i) => {
+        ctx.font = `${i === 0 ? 600 : 400} ${13 * scale}px ${body}`;
+        ctx.fillStyle = i === 0 ? inks.ink : inks.soft;
+        ctx.fillText(line, 16 * scale, h + (24 + i * 21) * scale);
+      });
+    }
+    return out;
   }
 
   setGuides(visible: boolean): void {

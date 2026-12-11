@@ -75,6 +75,15 @@ export class BustMode implements Mode {
     return `${resolveBust(this.s.study).study.label} average`;
   }
 
+  caption(): string[] {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const ref = resolveBust(s.study);
+    const say = (m: BustSize) => `${len(m.under, u)} under-bust, ${len(m.bust, u)} bust`;
+    const versus = s.compare === 'custom' ? (s.customLabel ?? 'Custom size') : `${ref.study.label} average`;
+    return [`You: ${say(s.size)}`, `${versus}: ${say(this.target(ref))}`];
+  }
+
   private target(ref: BustReference): BustSize {
     return this.s.compare === 'custom' ? this.s.custom : { under: ref.under.mean, bust: ref.bust.mean };
   }

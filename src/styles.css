@@ -832,6 +832,24 @@ h2 {
   font-size: 13px;
 }
 
+/* The picture sheet */
+
+#picture-img {
+  max-width: 100%;
+  max-height: 56vh;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+}
+
+a.btn {
+  text-decoration: none;
+  align-self: auto;
+}
+
+.sheet-actions .btn {
+  align-self: auto;
+}
+
 /* Lock and PIN */
 
 .sheet-solid {
