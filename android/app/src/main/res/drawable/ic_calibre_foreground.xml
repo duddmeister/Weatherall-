@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two bars on a baseline: yours and the reference, side by side. Drawn inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#338CED"
+        android:pathData="M36,74 V41 a7,7 0 0 1 14,0 V74 Z" />
+    <path
+        android:fillColor="#F47230"
+        android:pathData="M58,74 V51 a7,7 0 0 1 14,0 V74 Z" />
+    <path
+        android:fillColor="#ECF1F4"
+        android:pathData="M30,74 H78 V77 H30 Z" />
+</vector>

@@ -924,6 +924,36 @@ select {
   cursor: pointer;
 }
 
+/* App update notice */
+
+.update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13.5px;
+}
+
+.update button {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--surface);
+  background: none;
+  color: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 /* ── Wide screens: panel left, stage right ─────────────────────────────── */
 
 @media (min-width: 900px) {
