@@ -99,8 +99,12 @@ function render(): void {
   mark(el.views, mode.view());
   el.guides.checked = s.guides;
   el.hint.textContent = mode.hint();
-  el.legend.innerHTML = `<span><i class="sw sw-you"></i>You</span><span><i class="sw sw-ref"></i>${mode.referenceLabel()}</span>`;
+  const versus = mode.referenceLabel();
+  el.legend.innerHTML =
+    `<span><i class="sw sw-you"></i>You</span>` + (versus ? `<span><i class="sw sw-ref"></i>${versus}</span>` : '');
 
+  // A mode shows this control only for the view that needs it.
+  $('scrub').hidden = true;
   mode.render();
   stage?.setGuides(s.guides);
 }

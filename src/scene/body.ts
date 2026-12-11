@@ -46,24 +46,28 @@ interface Profile {
   tilt: number;
   ridge: number;
   cover: Cover;
+  /** -1 thicker at the base, +1 thicker at the tip. The middle, where girth is measured, stays put. */
+  taper: number;
 }
 
-function makeProfile(L: number, girth: number, firmness: Firmness, cut = true): Profile {
+/** `erect` runs from 0 (soft) to 1 (fully erect); by default it follows the state. */
+function makeProfile(L: number, girth: number, firmness: Firmness, cut = true, taper = 0, erect?: number): Profile {
   const R = girth / TAU;
-  const erect = firmness === 'erect';
-  const head = Math.min(R * (erect ? 2.15 : 2.0), L * 0.42);
-  const cover: Cover = cut ? 'none' : erect ? 'partial' : 'full';
+  const e = erect ?? (firmness === 'erect' ? 1 : 0);
+  const head = Math.min(R * (2.0 + 0.15 * e), L * 0.42);
+  const cover: Cover = cut ? 'none' : e > 0.5 ? 'partial' : 'full';
   return {
     L,
     R,
     head,
     neck: L - head,
-    flare: erect ? 1.13 : 1.07,
-    sulcus: erect ? 0.09 : 0.05,
+    flare: 1.07 + 0.06 * e,
+    sulcus: 0.05 + 0.04 * e,
     // Under a foreskin that covers everything there is no slanted rim to show.
     tilt: cover === 'full' ? 0 : 0.13 * head,
-    ridge: erect ? 0.05 : 0.03,
+    ridge: 0.03 + 0.02 * e,
     cover,
+    taper,
   };
 }
 
@@ -125,7 +129,8 @@ function radial(y: number, phi: number, p: Profile): number {
   }
   const oval = 1 - 0.03 * Math.cos(2 * phi);
   const onShaft = 1 - smooth(-0.3, 0.25, u);
-  return rho * oval * (1 + p.ridge * under * onShaft);
+  const thicken = 1 + 0.14 * p.taper * (2 * t - 1);
+  return rho * thicken * oval * (1 + p.ridge * under * onShaft);
 }
 
 /** Outline of the mid-shaft cross-section, scaled so its perimeter is exactly the girth. */
@@ -170,6 +175,8 @@ export class Body {
   girth = 0;
   firmness: Firmness = 'erect';
   cut = true;
+  private taper = 0;
+  private erect = -1;
 
   private profile!: Profile;
   private scale = 1;
@@ -204,14 +211,26 @@ export class Body {
     this.mesh.frustumCulled = false;
   }
 
-  setShape(length: number, girth: number, firmness: Firmness, cut = true): void {
-    if (length === this.length && girth === this.girth && firmness === this.firmness && cut === this.cut) return;
+  setShape(length: number, girth: number, firmness: Firmness, cut = true, taper = 0, erect?: number): void {
+    const e = erect ?? -1;
+    if (
+      length === this.length &&
+      girth === this.girth &&
+      firmness === this.firmness &&
+      cut === this.cut &&
+      taper === this.taper &&
+      e === this.erect
+    ) {
+      return;
+    }
     this.length = length;
     this.girth = girth;
     this.firmness = firmness;
     this.cut = cut;
+    this.taper = taper;
+    this.erect = e;
     Object.assign(this.chain.tuning, TUNING[firmness]);
-    const p = (this.profile = makeProfile(length, girth, firmness, cut));
+    const p = (this.profile = makeProfile(length, girth, firmness, cut, taper, erect));
 
     // Scale so the mid-shaft perimeter is exactly the girth.
     const mid = new Float32Array(RADIAL * 2);
@@ -272,11 +291,11 @@ export class Body {
   }
 
   /** Where it stands: base point, axis, and which way the underside faces. */
-  setFrame(base: THREE.Vector3, dir: THREE.Vector3, under: THREE.Vector3): void {
+  setFrame(base: THREE.Vector3, dir: THREE.Vector3, under: THREE.Vector3, bend?: THREE.Vector3): void {
     this.base.copy(base);
     this.dir.copy(dir);
     this.under.copy(under);
-    this.chain.setRest(base, dir, this.length);
+    this.chain.setRest(base, dir, this.length, bend);
   }
 
   get tip(): THREE.Vector3 {

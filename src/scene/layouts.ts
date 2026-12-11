@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { Guides } from './guides';
 import { len, type Unit } from '../lib/units';
 
-export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth';
+export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth' | 'rise';
 
 export const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'side', label: 'Side by side' },
@@ -10,6 +10,7 @@ export const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'tips', label: 'Tip to tip' },
   { id: 'overlay', label: 'Overlay' },
   { id: 'girth', label: 'Cross-section' },
+  { id: 'rise', label: 'Flaccid to erect' },
 ];
 
 /** What a layout needs to know about one model. */
@@ -31,6 +32,8 @@ export interface Pose {
   base: Vector3;
   dir: Vector3;
   under: Vector3;
+  /** Which way the front of the body faces, when it is not simply the level one of `dir` and `under`. */
+  front?: Vector3;
 }
 
 export interface Layout {
@@ -47,6 +50,10 @@ export interface Layout {
   collide: boolean;
   /** How far upright models are lifted on a post, so the scrotum has room to hang. */
   stand: number;
+  /** Height of the rail the models hang from, when they hang. */
+  rail?: number;
+  /** Height at which an object put beside the models for scale should stand. */
+  floor?: number;
   draw(g: Guides, unit: Unit): void;
 }
 
@@ -55,7 +62,11 @@ export const MOUNT = 0.4;
 
 const v = (x: number, y: number, z = 0) => new Vector3(x, y, z);
 
-export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
+/**
+ * Where everything goes for a view. With `hanging`, the standing views hang the
+ * models from a rail instead, the way a soft penis actually sits.
+ */
+export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): Layout {
   const maxL = Math.max(a.length, b.length);
   const maxR = Math.max(a.reach, b.reach);
   const rulerLength = Math.ceil(maxL + 0.4) + 0.01;
@@ -64,6 +75,42 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
   // Upright, that needs the model lifted by `lift`; lying down, `hang` is how far it reaches below the axis.
   const lift = Math.max(a.sacH - 0.55 * a.sacD, b.sacH - 0.55 * b.sacD) + 0.5;
   const hang = (m: Size) => 0.52 * m.reach + m.sacH;
+
+  if (hanging && (view === 'side' || view === 'overlay')) {
+    // Hanging from a rail, bases level at the top. The scrotum hangs behind.
+    const over = view === 'overlay';
+    const s = over ? 0 : Math.max(maxR + 1.35, Math.max(a.sacD, b.sacD) * 1.5 + 0.9);
+    const y0 = Math.max(maxL + 1.6, Math.max(a.sacH + 0.55 * a.sacD, b.sacH + 0.55 * b.sacD) + 0.9);
+    const down = v(0, -1);
+    const under = v(0, 0, -1);
+    const h = y0 + 1.8;
+    return {
+      poses: [
+        { base: v(-s, y0), dir: down, under, front: v(0, 0, 1) },
+        { base: v(s, y0), dir: down, under, front: v(0, 0, 1) },
+      ],
+      slices: null,
+      box: { cx: 0, cy: h / 2, w: over ? 2 * maxR + 6.4 : 2 * (s + maxR + 0.9), h },
+      padX: 82,
+      azimuth: over ? 0.42 : 0.2,
+      polar: 1.45,
+      ghost: over,
+      collide: !over,
+      stand: 0,
+      rail: y0 + MOUNT + 0.22,
+      draw(g, unit) {
+        if (over) {
+          g.ruler(v(maxR + 1.9, y0), down, v(1, 0), rulerLength, unit);
+          g.dimension(v(0, y0), v(0, y0 - a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.3);
+          g.dimension(v(0, y0), v(0, y0 - b.length), v(-(maxR + 2.0), 0), len(b.length, unit), 'ref', 'l', 0.7);
+        } else {
+          g.ruler(v(0, y0), down, v(1, 0), rulerLength, unit);
+          g.dimension(v(-s, y0), v(-s, y0 - a.length), v(-(a.reach + 0.65), 0), len(a.length, unit), 'you', 'l');
+          g.dimension(v(s, y0), v(s, y0 - b.length), v(b.reach + 0.65, 0), len(b.length, unit), 'ref', 'r');
+        }
+      },
+    };
+  }
 
   if (view === 'side') {
     // Standing, seen from the front, with a ruler between the two and the values outside.
@@ -86,6 +133,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
       ghost: false,
       collide: true,
       stand: lift,
+      floor: y0,
       draw(g, unit) {
         g.ruler(v(0, y0), up, cross, rulerLength, unit);
         g.dimension(v(-s, y0), v(-s, y0 + a.length), v(-(a.reach + 0.65), 0), len(a.length, unit), 'you', 'l');
@@ -176,6 +224,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
       ghost: true,
       collide: false,
       stand: lift,
+      floor: y0,
       draw(g, unit) {
         g.ruler(v(maxR + 1.9, y0), dir, v(1, 0), rulerLength, unit);
         g.dimension(base, v(0, y0 + a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.7);
@@ -208,6 +257,53 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
       g.dimension(v(s - b.half, wb), v(s + b.half, wb), v(0, 0.8), `${len(b.half * 2, unit)} wide`, 'ref');
       g.label(v(-s, top + 2.2), `${len(a.girth, unit)} around`, 'you');
       g.label(v(s, top + 2.2), `${len(b.girth, unit)} around`, 'ref');
+    },
+  };
+}
+
+/** How far above level an erection points, and how far below it a soft one starts out, in radians. */
+const RISE_UP = 0.38;
+const RISE_DOWN = -1.25;
+
+export interface Rise {
+  /** The fixed frame: it holds both ends of the change, so nothing moves but the model. */
+  frame: Layout;
+  /** Where the model points at a stage of the change, 0 soft to 1 erect. */
+  pose(t: number): Pose;
+  /** How much it droops along its length at that stage, in radians. */
+  droop(t: number): number;
+}
+
+/**
+ * The flaccid-to-erect view: one model seen from the side, fixed to a plate
+ * on the left, going from hanging down to standing up as it grows.
+ */
+export function riseLayout(soft: Size, hard: Size): Rise {
+  const drop = Math.max(soft.length + 0.6, 0.52 * hard.reach + hard.sacH, 0.52 * soft.reach + soft.sacH) + 1.2;
+  const x0 = -hard.length / 2;
+  const y0 = drop;
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const pose = (t: number): Pose => {
+    const a = RISE_DOWN + (RISE_UP - RISE_DOWN) * ease(t);
+    return { base: v(x0, y0), dir: v(Math.cos(a), Math.sin(a)), under: v(Math.sin(a), -Math.cos(a)), front: v(1, 0) };
+  };
+  const top = y0 + hard.length * Math.sin(RISE_UP) + hard.reach + 1.6;
+  return {
+    pose,
+    droop: (t) => 0.3 * (1 - ease(t)),
+    frame: {
+      poses: [pose(0), pose(0)],
+      slices: null,
+      box: { cx: 0.4, cy: top / 2, w: hard.length + 4, h: top },
+      padX: 0,
+      azimuth: 0.1,
+      polar: 1.47,
+      ghost: false,
+      collide: false,
+      stand: 0,
+      draw() {
+        // The numbers for this view sit in the control under the models.
+      },
     },
   };
 }

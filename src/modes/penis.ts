@@ -4,8 +4,14 @@ import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
 import { clamp, LIMITS, type Compare, type Measurement } from '../state';
-import { differenceRows, mark, pick, presetRow, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
+import { differenceRows, mark, pick, presetRow, renderPercentiles, Slide, studyMeta, TapeField } from '../ui/kit';
 import type { App, Mode, Source } from './mode';
+
+/** Seconds for each part of the flaccid-to-erect loop. */
+const RISE = 2.6;
+const HOLD = 1.1;
+const FALL = 2.2;
+const REST = 0.9;
 
 export class PenisMode implements Mode {
   readonly id = 'penis';
@@ -15,9 +21,30 @@ export class PenisMode implements Mode {
 
   private root!: HTMLElement;
   private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
+  private slides!: { curve: Slide; side: Slide; taper: Slide };
+
+  /** The play control for the flaccid-to-erect view, which sits over the models. */
+  private readonly scrub = {
+    box: document.getElementById('scrub') as HTMLElement,
+    play: document.getElementById('scrub-play') as HTMLButtonElement,
+    range: document.getElementById('scrub-range') as HTMLInputElement,
+    out: document.getElementById('scrub-out') as HTMLElement,
+  };
+  /** How far through the change the view is, 0 soft to 1 erect, and where in its loop the animation is. */
+  private stage = 0;
+  private clock = 0;
+  private playing = false;
+  private frame = 0;
+  private last = 0;
 
   constructor(private readonly app: App) {
     this.exhibit = app.kit ? new PairExhibit(app.kit) : null;
+    this.scrub.play.addEventListener('click', () => (this.playing ? this.pause() : this.play()));
+    this.scrub.range.addEventListener('input', () => {
+      this.pause();
+      this.setStage(Number(this.scrub.range.value) / 100);
+      this.clock = this.stage * RISE;
+    });
   }
 
   private get s() {
@@ -33,13 +60,52 @@ export class PenisMode implements Mode {
   }
 
   hint(): string {
+    if (this.s.view === 'rise') return 'Press play, or drag the slider.';
     return this.s.view === 'girth'
       ? 'Drag to turn the view.'
       : 'Drag a model to bend it. Drag around it to turn the view.';
   }
 
   referenceLabel(): string {
+    // The flaccid-to-erect view shows one model only.
+    if (this.s.view === 'rise') return '';
     return this.s.compare === 'custom' ? 'Custom size' : `${this.reference().study.label} average`;
+  }
+
+  // ── Flaccid to erect: one loop is rise, hold, fall, hold ────────────────
+
+  private play(): void {
+    if (this.playing) return;
+    this.playing = true;
+    this.scrub.play.textContent = 'Pause';
+    this.last = performance.now();
+    this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private pause(): void {
+    this.playing = false;
+    this.scrub.play.textContent = 'Play';
+    cancelAnimationFrame(this.frame);
+  }
+
+  private readonly tick = (now: number): void => {
+    if (!this.playing) return;
+    this.clock = (this.clock + Math.min(0.1, (now - this.last) / 1000)) % (RISE + HOLD + FALL + REST);
+    this.last = now;
+    const c = this.clock;
+    this.setStage(c < RISE ? c / RISE : c < RISE + HOLD ? 1 : c < RISE + HOLD + FALL ? 1 - (c - RISE - HOLD) / FALL : 0);
+    this.frame = requestAnimationFrame(this.tick);
+  };
+
+  private setStage(t: number): void {
+    this.stage = t;
+    this.exhibit?.setRise(t);
+    this.scrub.range.value = String(Math.round(t * 100));
+    const s = this.s.sizes;
+    const u = this.app.state.unit;
+    const length = s.flaccid.length + (s.erect.length - s.flaccid.length) * t;
+    const girth = s.flaccid.girth + (s.erect.girth - s.flaccid.girth) * t;
+    this.scrub.out.textContent = `${len(length, u)} long, ${len(girth, u)} around`;
   }
 
   private reference(): Reference {
@@ -73,6 +139,11 @@ export class PenisMode implements Mode {
           <button type="button" data-v="uncut">Uncircumcised</button>
         </div>
         <details class="more">
+          <summary>Your shape</summary>
+          <div class="slides" data-slides></div>
+          <p class="fine">These change your model only. What you compare against stays straight and even.</p>
+        </details>
+        <details class="more">
           <summary>How to measure so the comparison is fair</summary>
           <ul>
             <li><b>Length:</b> along the top, from the pubic bone to the tip. Press the ruler in until it meets bone, since that is how the clinic studies did it.</li>
@@ -104,6 +175,13 @@ export class PenisMode implements Mode {
       <section class="card" aria-labelledby="p-pct">
         <h2 id="p-pct">Where you fall</h2>
         <div class="pcts" data-pct></div>
+      </section>
+
+      <section class="card" aria-labelledby="p-grow">
+        <h2 id="p-grow">Flaccid to erect</h2>
+        <dl class="study-figs figs-3" data-grow></dl>
+        <p class="fine" data-grow-note></p>
+        <button type="button" class="btn" data-watch>Watch the change</button>
       </section>`;
 
     const setMine = (key: keyof Measurement) => (cm: number) =>
@@ -124,6 +202,28 @@ export class PenisMode implements Mode {
       refGirth: new TapeField({ id: 'p-ref-girth', label: 'Girth', tone: 'ref', onInput: setCustom('girth') }),
     };
     this.q('[data-fields]').append(this.fields.length.el, this.fields.girth.el);
+
+    const setShape = (key: 'curve' | 'side' | 'taper') => (v: number) =>
+      this.app.update((s) => (s.penis.shape = { ...s.penis.shape, [key]: v }));
+    const bent = (v: number, minus: string, plus: string) =>
+      v === 0 ? 'straight' : `${Math.abs(v)}° ${v > 0 ? plus : minus}`;
+    this.slides = {
+      curve: new Slide({ id: 'p-curve', label: 'Curve', min: -40, max: 40, step: 1, left: 'down', right: 'up', say: (v) => bent(v, 'down', 'up'), onInput: setShape('curve') }),
+      side: new Slide({ id: 'p-side', label: 'Sideways', min: -30, max: 30, step: 1, left: 'left', right: 'right', say: (v) => bent(v, 'left', 'right'), onInput: setShape('side') }),
+      taper: new Slide({
+        id: 'p-taper',
+        label: 'Thickness',
+        min: -1,
+        max: 1,
+        step: 0.1,
+        left: 'thicker base',
+        right: 'thicker tip',
+        say: (v) => (v === 0 ? 'even' : `${v > 0 ? 'tip' : 'base'} ${Math.round(Math.abs(v) * 14)}% thicker`),
+        onInput: setShape('taper'),
+      }),
+    };
+    this.q('[data-slides]').append(this.slides.curve.el, this.slides.side.el, this.slides.taper.el);
+    this.q('[data-watch]').addEventListener('click', () => this.setView('rise'));
     this.q('[data-custom]').append(
       this.fields.refLength.el,
       this.fields.refGirth.el,
@@ -170,6 +270,9 @@ export class PenisMode implements Mode {
     this.fields.girth.update({ value: me.girth, limits: limits.girth, unit: u, notch: target.girth });
     this.fields.refLength.update({ value: s.custom[s.firmness].length, limits: limits.length, unit: u });
     this.fields.refGirth.update({ value: s.custom[s.firmness].girth, limits: limits.girth, unit: u });
+    this.slides.curve.update(s.shape.curve);
+    this.slides.side.update(s.shape.side);
+    this.slides.taper.update(s.shape.taper);
 
     this.q('[data-study]').innerHTML = STUDIES.map((st) => {
       const ok = supports(st, s.firmness);
@@ -212,7 +315,56 @@ export class PenisMode implements Mode {
       u,
     );
 
-    this.exhibit?.set({ user: me, ref: target, firmness: s.firmness, cut: s.cut, unit: u, view: s.view, tone: this.app.state.tone });
+    this.renderGrowth();
+
+    this.exhibit?.set({
+      user: me,
+      ref: target,
+      shape: s.shape,
+      firmness: s.firmness,
+      cut: s.cut,
+      unit: u,
+      view: s.view,
+      tone: this.app.state.tone,
+      rise: { soft: s.sizes.flaccid, hard: s.sizes.erect },
+    });
+
+    // The play control belongs to one view. It starts by itself unless motion is unwelcome.
+    const rising = s.view === 'rise';
+    this.scrub.box.hidden = !rising;
+    if (!rising) {
+      this.pause();
+    } else {
+      this.setStage(this.stage);
+      if (!this.wasRising && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.play();
+    }
+    this.wasRising = rising;
+  }
+
+  private wasRising = false;
+
+  /** How the person's own numbers change from soft to erect, beside the study's averages. */
+  private renderGrowth(): void {
+    const { flaccid, erect } = this.s.sizes;
+    const u = this.app.state.unit;
+    const grow = (a: number, b: number) => signedPct(percentDiff(b, a));
+    const v0 = cylinderVolume(flaccid.length, flaccid.girth);
+    const v1 = cylinderVolume(erect.length, erect.girth);
+    const fig = (label: string, from: string, to: string, change: string) =>
+      `<div><dt>${label}</dt><dd>${change}<small>${from} to ${to}</small></dd></div>`;
+    this.q('[data-grow]').innerHTML =
+      fig('Length', len(flaccid.length, u), len(erect.length, u), grow(flaccid.length, erect.length)) +
+      fig('Girth', len(flaccid.girth, u), len(erect.girth, u), grow(flaccid.girth, erect.girth)) +
+      fig('Volume', vol(v0, u), vol(v1, u), `×${(v1 / v0).toFixed(1)}`);
+    const soft = resolveReference(this.s.study, 'flaccid');
+    const hard = resolveReference(this.s.study, 'erect');
+    const same = soft.study.id === hard.study.id ? soft.study.label : 'Veale 2015';
+    const a = soft.study.id === hard.study.id ? soft : resolveReference('veale2015', 'flaccid');
+    const b = soft.study.id === hard.study.id ? hard : resolveReference('veale2015', 'erect');
+    this.q('[data-grow-note]').textContent =
+      `Uses the numbers you entered for each state. For comparison, the ${same} averages go from ` +
+      `${len(a.length.mean, u)} to ${len(b.length.mean, u)} in length (${grow(a.length.mean, b.length.mean)}) and from ` +
+      `${len(a.girth.mean, u)} to ${len(b.girth.mean, u)} in girth (${grow(a.girth.mean, b.girth.mean)}).`;
   }
 
   sources(): Source[] {
