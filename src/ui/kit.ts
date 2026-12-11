@@ -139,6 +139,43 @@ export class TapeField {
   }
 }
 
+/** A plain slider with a name, its current value in words, and a label at each end. */
+export class Slide {
+  readonly el = document.createElement('div');
+  private readonly range: HTMLInputElement;
+  private readonly out: HTMLElement;
+
+  constructor(
+    private readonly o: {
+      id: string;
+      label: string;
+      min: number;
+      max: number;
+      step: number;
+      left: string;
+      right: string;
+      say: (v: number) => string;
+      onInput: (v: number) => void;
+    },
+  ) {
+    this.el.className = 'slide';
+    this.el.innerHTML = `
+      <div class="slide-head"><label for="${o.id}">${o.label}</label><output for="${o.id}"></output></div>
+      <input id="${o.id}" type="range" min="${o.min}" max="${o.max}" step="${o.step}" />
+      <div class="slide-ends" aria-hidden="true"><span>${o.left}</span><span>${o.right}</span></div>`;
+    this.range = this.el.querySelector('input')!;
+    this.out = this.el.querySelector('output')!;
+    this.range.addEventListener('input', () => o.onInput(Number(this.range.value)));
+  }
+
+  update(v: number): void {
+    this.range.value = String(v);
+    const text = this.o.say(v);
+    this.out.textContent = text;
+    this.range.setAttribute('aria-valuetext', text);
+  }
+}
+
 /** Points on a study's bell curve, as z-scores, offered as quick custom sizes. */
 const PRESETS: [string, number][] = [
   ['5th', -1.6449],

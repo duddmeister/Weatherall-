@@ -39,13 +39,27 @@ export class Chain {
 
   constructor(public tuning: ChainTuning) {}
 
-  setRest(base: Vector3, dir: Vector3, length: number): void {
+  /**
+   * Lay out the rest line from `base` along `dir`. With `bend` it curves evenly:
+   * the vector points the way it curls (at right angles to `dir`) and its length
+   * is the total turn in radians. The first segment always leaves the base straight.
+   */
+  setRest(base: Vector3, dir: Vector3, length: number, bend?: Vector3): void {
     this.seg = length / SEGMENTS;
+    const turn = bend ? bend.length() : 0;
+    let x = base.x;
+    let y = base.y;
+    let z = base.z;
     for (let i = 0; i < this.n; i++) {
-      const d = this.seg * i;
-      this.rest[i * 3] = base.x + dir.x * d;
-      this.rest[i * 3 + 1] = base.y + dir.y * d;
-      this.rest[i * 3 + 2] = base.z + dir.z * d;
+      this.rest[i * 3] = x;
+      this.rest[i * 3 + 1] = y;
+      this.rest[i * 3 + 2] = z;
+      const phi = turn > 1e-6 ? turn * (i / (this.n - 2)) : 0;
+      const c = Math.cos(phi) * this.seg;
+      const s = turn > 1e-6 ? (Math.sin(phi) * this.seg) / turn : 0;
+      x += dir.x * c + (bend ? bend.x * s : 0);
+      y += dir.y * c + (bend ? bend.y * s : 0);
+      z += dir.z * c + (bend ? bend.z * s : 0);
     }
     if (!this.started) {
       this.snap();

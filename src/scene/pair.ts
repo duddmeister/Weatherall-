@@ -2,22 +2,36 @@ import * as THREE from 'three';
 import { Body, reach } from './body';
 import { SUB_DT, substep } from './chain';
 import type { Guides } from './guides';
-import { computeLayout, MOUNT, type Layout, type Size, type ViewId } from './layouts';
+import { computeLayout, MOUNT, riseLayout, type Layout, type Rise, type Size, type ViewId } from './layouts';
 import { Sac, sacSize } from './sac';
 import { Slice } from './slice';
 import type { Drag, Exhibit, Frame, Kit } from './stage';
 import type { Firmness } from '../data/studies';
 import type { Unit } from '../lib/units';
 
+/** The things about one's own shape that a tape measure does not capture. */
+export interface PairShape {
+  /** Curve along the length, in degrees: up is positive, down negative. */
+  curve: number;
+  /** Curve to one side, in degrees. */
+  side: number;
+  /** -1 thicker at the base, +1 thicker toward the tip. */
+  taper: number;
+}
+
 export interface PairData {
   user: { length: number; girth: number };
   ref: { length: number; girth: number };
+  /** Applies to the user's model only; the reference stays plain. */
+  shape: PairShape;
   firmness: Firmness;
   /** Circumcised or not; applies to both models so the comparison is like for like. */
   cut: boolean;
   unit: Unit;
   view: ViewId;
   tone: string;
+  /** The two ends of the flaccid-to-erect view. */
+  rise: { soft: { length: number; girth: number }; hard: { length: number; girth: number } };
 }
 
 interface Rig {
@@ -31,7 +45,12 @@ interface Rig {
   stand: number;
   goalBase: THREE.Vector3;
   goalQuat: THREE.Quaternion;
+  /** Which way the front of the body faces, if the pose says. */
+  front: THREE.Vector3 | null;
 }
+
+const RAD = Math.PI / 180;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Two bendable models, yours and the reference, in whichever comparison view is chosen. */
 export class PairExhibit implements Exhibit {
@@ -44,8 +63,12 @@ export class PairExhibit implements Exhibit {
   private readonly slices: [Slice, Slice];
   private readonly skins: THREE.MeshPhysicalMaterial[];
   private readonly sacSkin: THREE.MeshPhysicalMaterial;
+  /** The bar the models hang from when they hang. */
+  private readonly rail: THREE.Mesh;
   private data: PairData | null = null;
   private layout: Layout | null = null;
+  private rise: Rise | null = null;
+  private riseT = 0;
   private readonly shown = { ul: 0, ug: 0, rl: 0, rg: 0 };
   private first = true;
   private acc = 0;
@@ -73,6 +96,7 @@ export class PairExhibit implements Exhibit {
         stand: 0,
         goalBase: new THREE.Vector3(),
         goalQuat: new THREE.Quaternion(),
+        front: null,
       };
     };
     this.rigs = [rig(), rig()];
@@ -82,6 +106,12 @@ export class PairExhibit implements Exhibit {
       s.group.visible = false;
       this.root.add(s.group);
     }
+    this.rail = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ color: 0x8a949c, roughness: 0.45, metalness: 0.2 }));
+    this.rail.rotation.z = Math.PI / 2;
+    this.rail.scale.set(0.2, 400, 0.2);
+    this.rail.castShadow = true;
+    this.rail.visible = false;
+    this.root.add(this.rail);
   }
 
   set(data: PairData): void {
@@ -105,6 +135,15 @@ export class PairExhibit implements Exhibit {
     this.onChange?.();
   }
 
+  /** Move the flaccid-to-erect view to a stage of the change: 0 soft, 1 erect. */
+  setRise(t: number): void {
+    this.riseT = Math.max(0, Math.min(1, t));
+    if (this.rise) {
+      this.applyRise();
+      this.onChange?.();
+    }
+  }
+
   theme(colors: { you: string; ref: string }): void {
     (this.rigs[0].mount.material as THREE.MeshStandardMaterial).color.set(colors.you);
     (this.rigs[1].mount.material as THREE.MeshStandardMaterial).color.set(colors.ref);
@@ -118,51 +157,70 @@ export class PairExhibit implements Exhibit {
     if (this.layout && this.data) this.layout.draw(guides, this.data.unit);
   }
 
+  private size(length: number, girth: number, firmness: Firmness, slice: Slice): Size {
+    const sac = sacSize(girth);
+    return {
+      length,
+      girth,
+      reach: reach(girth, firmness),
+      half: slice.half,
+      below: slice.below,
+      above: slice.above,
+      sacH: sac.height,
+      sacD: sac.halfDepth,
+    };
+  }
+
   /** Recompute everything that depends on sizes, view or units. */
   private arrange(): void {
     const d = this.data;
     if (!d) return;
     const s = this.shown;
-    this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut);
-    this.rigs[1].body.setShape(s.rl, s.rg, d.firmness, d.cut);
-    this.rigs[0].sac.setShape(s.ug);
-    this.rigs[1].sac.setShape(s.rg);
-    this.slices[0].setShape(s.ug, d.firmness);
-    this.slices[1].setShape(s.rg, d.firmness);
-    const size = (length: number, girth: number, slice: Slice): Size => {
-      const sac = sacSize(girth);
-      return {
-        length,
-        girth,
-        reach: reach(girth, d.firmness),
-        half: slice.half,
-        below: slice.below,
-        above: slice.above,
-        sacH: sac.height,
-        sacD: sac.halfDepth,
-      };
-    };
-    const layout = (this.layout = computeLayout(
-      d.view,
-      size(s.ul, s.ug, this.slices[0]),
-      size(s.rl, s.rg, this.slices[1]),
-    ));
+    const rising = d.view === 'rise';
+
+    if (rising) {
+      // One model, seen from the side, changing between the two sets of numbers.
+      this.rise = riseLayout(
+        this.size(d.rise.soft.length, d.rise.soft.girth, 'flaccid', this.slices[0]),
+        this.size(d.rise.hard.length, d.rise.hard.girth, 'erect', this.slices[0]),
+      );
+      this.layout = this.rise.frame;
+      this.applyRise();
+    } else {
+      this.rise = null;
+      this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper);
+      this.rigs[1].body.setShape(s.rl, s.rg, d.firmness, d.cut);
+      this.rigs[0].sac.setShape(s.ug);
+      this.rigs[1].sac.setShape(s.rg);
+      this.slices[0].setShape(s.ug, d.firmness);
+      this.slices[1].setShape(s.rg, d.firmness);
+      this.layout = computeLayout(
+        d.view,
+        this.size(s.ul, s.ug, d.firmness, this.slices[0]),
+        this.size(s.rl, s.rg, d.firmness, this.slices[1]),
+        // A soft penis hangs; stretched, it is being held out straight.
+        d.firmness === 'flaccid',
+      );
+    }
+    const layout = this.layout;
 
     const cut = layout.slices !== null;
     this.rigs.forEach((r, i) => {
-      const pose = layout.poses[i];
+      const pose = rising ? this.rise!.pose(this.riseT) : layout.poses[i];
       r.goalBase.copy(pose.base);
       basis.makeBasis(pose.under, pose.dir, tmp.crossVectors(pose.under, pose.dir));
       r.goalQuat.setFromRotationMatrix(basis);
+      r.front = pose.front ?? null;
       const ghosted = layout.ghost && i === 1;
-      r.body.mesh.visible = r.sac.mesh.visible = !cut;
+      const on = !cut && !(rising && i === 1);
+      r.body.mesh.visible = r.sac.mesh.visible = on;
       r.body.mesh.material = ghosted ? this.kit.ghost : this.skins;
       r.sac.mesh.material = ghosted ? this.kit.ghost : this.sacSkin;
       r.body.mesh.castShadow = r.sac.mesh.castShadow = !ghosted;
       r.body.mesh.renderOrder = r.sac.mesh.renderOrder = ghosted ? 2 : 0;
-      r.mount.visible = !cut;
+      r.mount.visible = on;
       // Only one post is needed when the two stand in the same place.
-      r.post.visible = !cut && !ghosted;
+      r.post.visible = on && !ghosted;
       const rad = reach(r.body.girth, d.firmness) * 1.22 + 0.55 + (ghosted ? 0.5 : 0);
       r.mount.scale.set(rad, ghosted ? MOUNT * 0.6 : MOUNT, rad);
     });
@@ -170,10 +228,31 @@ export class PairExhibit implements Exhibit {
       sl.group.visible = cut;
       if (layout.slices) sl.group.position.copy(layout.slices[i]);
     });
+    this.rail.visible = layout.rail !== undefined && !cut;
+    if (layout.rail !== undefined) this.rail.position.set(0, layout.rail, 0);
     this.revision++;
 
     if (this.first) this.settle();
     this.first = false;
+  }
+
+  /** Size and point the one model for the current stage of the flaccid-to-erect view. */
+  private applyRise(): void {
+    const d = this.data;
+    const rise = this.rise;
+    if (!d || !rise) return;
+    const t = this.riseT;
+    const r = this.rigs[0];
+    const girth = lerp(d.rise.soft.girth, d.rise.hard.girth, t);
+    r.body.setShape(lerp(d.rise.soft.length, d.rise.hard.length, t), girth, t > 0.5 ? 'erect' : 'flaccid', d.cut, d.shape.taper, t);
+    r.sac.setShape(girth);
+    const pose = rise.pose(t);
+    // It follows the control directly; the chain behind it supplies the lag.
+    r.goalBase.copy(pose.base);
+    basis.makeBasis(pose.under, pose.dir, tmp.crossVectors(pose.under, pose.dir));
+    r.goalQuat.setFromRotationMatrix(basis);
+    r.base.copy(r.goalBase);
+    r.quat.copy(r.goalQuat);
   }
 
   /** Jump to the goal with nothing in motion. */
@@ -189,11 +268,30 @@ export class PairExhibit implements Exhibit {
   }
 
   private place(r: Rig): void {
+    const d = this.data!;
     const dir = tmpDir.set(0, 1, 0).applyQuaternion(r.quat);
     const under = tmpUnder.set(1, 0, 0).applyQuaternion(r.quat);
-    r.body.setFrame(r.base, dir, under);
-    // The scrotum hangs from the underside, a little way along from the base.
     const radius = r.body.girth / (2 * Math.PI);
+
+    // The user's own curve; the reference is straight. A soft one also droops, in the view that shows it change.
+    bend.set(0, 0, 0);
+    if (r === this.rigs[0]) {
+      const share = this.rise ? this.riseT : 1;
+      bend.addScaledVector(under, -d.shape.curve * RAD * share);
+      bend.addScaledVector(tmp.crossVectors(under, dir), d.shape.side * RAD * share);
+      if (this.rise) bend.addScaledVector(under, this.rise.droop(this.riseT));
+    }
+    r.body.setFrame(r.base, dir, under, bend.lengthSq() > 1e-8 ? bend : undefined);
+
+    if (this.rise) {
+      // The body it belongs to is not turning, only the shaft: the scrotum and the plate stay put.
+      r.sac.setAnchor(tmp.copy(r.base).add(tmp2.set(0.75 * r.sac.halfDepth, -0.6 * radius, 0)));
+      r.mount.position.copy(r.base).add(tmp2.set(-r.mount.scale.y / 2, 0, 0));
+      r.mount.quaternion.copy(SIDEWAYS);
+      r.post.scale.setScalar(0.0001);
+      return;
+    }
+    // The scrotum hangs from the underside, a little way along from the base.
     r.sac.setAnchor(tmp.copy(r.base).addScaledVector(under, 0.6 * radius).addScaledVector(dir, 0.55 * r.sac.halfDepth));
 
     // The disc sits at the far end of the post; with no post it is the plate the base is fixed to.
@@ -214,19 +312,21 @@ export class PairExhibit implements Exhibit {
     let busy = false;
 
     // Sizes glide to their new values.
-    const s = this.shown;
-    const k = still ? 1 : 1 - Math.exp(-dt * 14);
-    const glide = (cur: number, to: number) => (Math.abs(to - cur) < 0.004 ? to : cur + (to - cur) * k);
-    const next = {
-      ul: glide(s.ul, d.user.length),
-      ug: glide(s.ug, d.user.girth),
-      rl: glide(s.rl, d.ref.length),
-      rg: glide(s.rg, d.ref.girth),
-    };
-    if (next.ul !== s.ul || next.ug !== s.ug || next.rl !== s.rl || next.rg !== s.rg) {
-      Object.assign(s, next);
-      this.arrange();
-      busy = true;
+    if (!this.rise) {
+      const s = this.shown;
+      const k = still ? 1 : 1 - Math.exp(-dt * 14);
+      const glide = (cur: number, to: number) => (Math.abs(to - cur) < 0.004 ? to : cur + (to - cur) * k);
+      const next = {
+        ul: glide(s.ul, d.user.length),
+        ug: glide(s.ug, d.user.girth),
+        rl: glide(s.rl, d.ref.length),
+        rg: glide(s.rg, d.ref.girth),
+      };
+      if (next.ul !== s.ul || next.ug !== s.ug || next.rl !== s.rl || next.rg !== s.rg) {
+        Object.assign(s, next);
+        this.arrange();
+        busy = true;
+      }
     }
 
     // Models travel to their places; the chains trail behind and settle.
@@ -261,14 +361,16 @@ export class PairExhibit implements Exhibit {
     }
     if (!this.layout.slices) {
       for (const r of this.rigs) {
+        if (!r.body.mesh.visible) continue;
         r.body.deform();
-        // Its front faces whichever of "along the shaft" and "the underside" is level with the ground.
+        // Its front faces whichever of "along the shaft" and "the underside" is level with the ground,
+        // unless the pose says which way the body faces.
         const dir = tmpDir.set(0, 1, 0).applyQuaternion(r.quat);
-        const forward = tmp.set(1, 0, 0).applyQuaternion(r.quat).add(dir).setY(0);
+        const forward = r.front ?? tmp.set(1, 0, 0).applyQuaternion(r.quat).add(dir).setY(0);
         r.sac.place(forward);
         if (r.sac.held || r.sac.unrest() > 0.02) busy = true;
       }
-      if (chains[0].unrest() > 0.004 || chains[1].unrest() > 0.004) busy = true;
+      if (chains[0].unrest() > 0.004 || (this.rigs[1].body.mesh.visible && chains[1].unrest() > 0.004)) busy = true;
     }
     return busy;
   }
@@ -351,7 +453,11 @@ export class PairExhibit implements Exhibit {
   }
 }
 
+/** A disc turned to face along x: the plate a model is fixed to when seen from the side. */
+const SIDEWAYS = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0));
 const basis = new THREE.Matrix4();
 const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const tmpUnder = new THREE.Vector3();
+const bend = new THREE.Vector3();

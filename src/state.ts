@@ -3,7 +3,8 @@ import { DEFAULT_STUDY, STUDIES, type Firmness } from './data/studies';
 import type { Unit } from './lib/units';
 import { BUST_VIEWS, type BustView } from './scene/bust';
 import { VIEWS, type ViewId } from './scene/layouts';
-import type { BustSize } from './scene/torso-shape';
+import type { PairShape } from './scene/pair';
+import type { BustForm, BustSize } from './scene/torso-shape';
 
 export interface Measurement {
   length: number;
@@ -24,12 +25,16 @@ export interface PenisState {
   view: ViewId;
   /** Circumcised or not. Applies to both models, so the comparison is like for like. */
   cut: boolean;
+  /** Curve and taper of the person's own model. */
+  shape: PairShape;
   /** False until the person changes a measurement, so the examples can be labelled as such. */
   edited: boolean;
 }
 
 export interface BustState {
   size: BustSize;
+  /** Left-right difference and spacing of the person's own model. */
+  form: BustForm;
   custom: BustSize;
   compare: Compare;
   study: string;
@@ -89,10 +94,12 @@ export function defaults(): AppState {
       study: DEFAULT_STUDY,
       view: 'side',
       cut: true,
+      shape: { curve: 0, side: 0, taper: 0 },
       edited: false,
     },
     bust: {
       size: { under: 78, bust: 95 },
+      form: { skew: 0, spread: 0 },
       custom: { under: 75, bust: 88 },
       compare: 'study',
       study: DEFAULT_BUST_STUDY,
@@ -145,11 +152,18 @@ export function load(): AppState {
       if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
       if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
       if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
+      const sh = (p.shape ?? {}) as Partial<PairShape>;
+      if (num(sh.curve)) s.penis.shape.curve = clamp(sh.curve, [-40, 40]);
+      if (num(sh.side)) s.penis.shape.side = clamp(sh.side, [-30, 30]);
+      if (num(sh.taper)) s.penis.shape.taper = clamp(sh.taper, [-1, 1]);
       s.penis.edited = p.edited === true;
 
       const b = (o.bust ?? {}) as Partial<BustState>;
       readBust(s.bust.size, b.size);
       readBust(s.bust.custom, b.custom);
+      const fm = (b.form ?? {}) as Partial<BustForm>;
+      if (num(fm.skew)) s.bust.form.skew = clamp(fm.skew, [-0.3, 0.3]);
+      if (num(fm.spread)) s.bust.form.spread = clamp(fm.spread, [-1, 1]);
       if (compare(b.compare)) s.bust.compare = b.compare;
       if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
       if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;

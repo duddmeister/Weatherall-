@@ -36,6 +36,11 @@
         <div id="labels" class="labels" aria-hidden="true"></div>
         <div class="legend" id="legend"></div>
         <p class="hint" id="hint">Drag a model to bend it. Drag around it to turn the view.</p>
+        <div class="scrub" id="scrub" hidden>
+          <button type="button" id="scrub-play">Play</button>
+          <input type="range" id="scrub-range" min="0" max="100" value="0" aria-label="From flaccid to erect" />
+          <output id="scrub-out" for="scrub-range"></output>
+        </div>
         <div class="views" role="group" aria-label="Comparison view" id="views"></div>
         <p class="fallback" id="fallback" hidden>
           This browser could not start 3D graphics, so the models are not shown. The numbers below still work.

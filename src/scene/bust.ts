@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Guides } from './guides';
 import type { Drag, Exhibit, Frame, Kit } from './stage';
 import { Torso } from './torso';
-import { breastVolume, type BustSize } from './torso-shape';
+import { breastVolume, EVEN, type BustForm, type BustSize } from './torso-shape';
 import { len, type Unit } from '../lib/units';
 
 export type BustView = 'front' | 'profile' | 'facing' | 'overlay' | 'above';
@@ -18,6 +18,8 @@ export const BUST_VIEWS: { id: BustView; label: string }[] = [
 export interface BustData {
   user: BustSize;
   ref: BustSize;
+  /** Applies to the user's model only; the reference stays even. */
+  form: BustForm;
   unit: Unit;
   view: BustView;
   tone: string;
@@ -161,7 +163,7 @@ export class BustExhibit implements Exhibit {
     ];
     this.rigs.forEach((r, i) => {
       const before = r.torso.shape;
-      r.torso.setShape(sizes[i]);
+      r.torso.setShape(sizes[i], i === 0 ? d.form : EVEN);
       if (r.torso.shape !== before) {
         const vol = breastVolume(r.torso.shape);
         // Bigger breasts swing slower and further.

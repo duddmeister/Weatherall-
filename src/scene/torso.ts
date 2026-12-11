@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {
   angles,
+  bare,
+  EVEN,
   fullest,
   OUT_X,
   OUT_Z,
@@ -8,6 +10,7 @@ import {
   sectionAt,
   solveShape,
   tapePath,
+  type BustForm,
   type BustSize,
   type Shape,
 } from './torso-shape';
@@ -57,6 +60,7 @@ export class Torso {
   private readonly underLoop: THREE.LineLoop;
   private readonly bustLoop: THREE.LineLoop;
   private size: BustSize = { under: 0, bust: 0 };
+  private form: BustForm = EVEN;
 
   constructor(material: THREE.Material, tapeMaterial: THREE.LineBasicMaterial) {
     const g = this.geometry;
@@ -100,10 +104,18 @@ export class Torso {
     if (this.shape) this.paint();
   }
 
-  setShape(size: BustSize): void {
-    if (size.under === this.size.under && size.bust === this.size.bust) return;
+  setShape(size: BustSize, form: BustForm = EVEN): void {
+    if (
+      size.under === this.size.under &&
+      size.bust === this.size.bust &&
+      form.skew === this.form.skew &&
+      form.spread === this.form.spread
+    ) {
+      return;
+    }
     this.size = { ...size };
-    const s = (this.shape = solveShape(size));
+    this.form = { ...form };
+    const s = (this.shape = solveShape(size, form));
     const R = this.rest;
     const wraps = Math.max(4, Math.round(size.under / 3));
     let halfWidth = 0;
@@ -111,7 +123,7 @@ export class Torso {
     let back = 0;
 
     // Arc fractions at the under-bust line give the texture an even grain all the way round.
-    const foldRing = ringAt({ ...s, projection: 0 }, s.fold, PHIS);
+    const foldRing = ringAt(bare(s), s.fold, PHIS);
     const frac = new Float32Array(SEAM);
     let total = 0;
     for (let i = 0; i < COLS; i++) {
@@ -165,7 +177,7 @@ export class Torso {
         }
         R[k * 3] = x;
         // Each breast hangs a little under its own weight, most at its peak.
-        R[k * 3 + 1] = y - s.sag * (l + r);
+        R[k * 3 + 1] = y - (s.sagL * l + s.sagR * r);
         R[k * 3 + 2] = z;
         // The whole breast follows a push, the peak most of all.
         this.wl[k] = l > 0 ? Math.pow(l, 0.7) : 0;

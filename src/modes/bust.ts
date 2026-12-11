@@ -12,9 +12,9 @@ import { METHOD_LABEL } from '../data/studies';
 import { percentDiff } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
-import { breastVolume, solveShape, type BustSize } from '../scene/torso-shape';
+import { breastVolume, sideVolumes, solveShape, type BustSize } from '../scene/torso-shape';
 import { BUST_LIMITS, clamp, type Compare } from '../state';
-import { differenceRows, mark, pick, presetRow, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
+import { differenceRows, mark, pick, presetRow, renderPercentiles, Slide, studyMeta, TapeField } from '../ui/kit';
 import type { App, Mode, Source } from './mode';
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
@@ -33,6 +33,7 @@ export class BustMode implements Mode {
 
   private root!: HTMLElement;
   private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField };
+  private slides!: { skew: Slide; spread: Slide };
 
   constructor(private readonly app: App) {
     this.exhibit = app.kit ? new BustExhibit(app.kit) : null;
@@ -81,6 +82,11 @@ export class BustMode implements Mode {
         ${sizePicker('mine')}
         <p class="fine" data-nearest></p>
         <details class="more">
+          <summary>Your shape</summary>
+          <div class="slides" data-slides></div>
+          <p class="fine">These change your model only. What you compare against stays even.</p>
+        </details>
+        <details class="more">
           <summary>How to measure so the comparison is fair</summary>
           <ul>
             <li><b>Under-bust:</b> around the ribcage directly under the breasts, tape level and snug, after breathing out.</li>
@@ -108,6 +114,7 @@ export class BustMode implements Mode {
       <section class="card" aria-labelledby="b-diff">
         <h2 id="b-diff">The difference</h2>
         <div class="cmp" data-cmp></div>
+        <p class="fine" data-sides hidden></p>
         <p class="fine">
           Volume is the model's own estimate for one breast, worked out from the shape that fits your two
           measurements. It is a guide, not a measurement: real breasts of the same size differ in shape.
@@ -135,6 +142,34 @@ export class BustMode implements Mode {
       refBust: new TapeField({ id: 'b-ref-bust', label: 'Bust', tone: 'ref', wide: true, onInput: setCustom('bust') }),
     };
     this.q('[data-fields]').append(this.fields.under.el, this.fields.bust.el);
+
+    const setForm = (key: 'skew' | 'spread') => (v: number) =>
+      this.app.update((s) => (s.bust.form = { ...s.bust.form, [key]: key === 'skew' ? v / 100 : v }));
+    this.slides = {
+      skew: new Slide({
+        id: 'b-skew',
+        label: 'Left and right',
+        min: -30,
+        max: 30,
+        step: 1,
+        left: 'right larger',
+        right: 'left larger',
+        say: (v) => (v === 0 ? 'the same' : `${v > 0 ? 'left' : 'right'} ${Math.abs(v)}% larger`),
+        onInput: setForm('skew'),
+      }),
+      spread: new Slide({
+        id: 'b-spread',
+        label: 'Spacing',
+        min: -1,
+        max: 1,
+        step: 0.1,
+        left: 'closer together',
+        right: 'wider apart',
+        say: (v) => (v === 0 ? 'average' : v > 0 ? 'wider apart' : 'closer together'),
+        onInput: setForm('spread'),
+      }),
+    };
+    this.q('[data-slides]').append(this.slides.skew.el, this.slides.spread.el);
     this.q('[data-custom-fields]').append(
       this.fields.refUnder.el,
       this.fields.refBust.el,
@@ -193,6 +228,8 @@ export class BustMode implements Mode {
     this.fields.bust.update({ value: me.bust, limits: BUST_LIMITS.bust, unit: u, notch: target.bust });
     this.fields.refUnder.update({ value: s.custom.under, limits: BUST_LIMITS.under, unit: u });
     this.fields.refBust.update({ value: s.custom.bust, limits: BUST_LIMITS.bust, unit: u });
+    this.slides.skew.update(Math.round(s.form.skew * 100));
+    this.slides.spread.update(s.form.spread);
 
     const mine = braSize(me.under, me.bust);
     const theirs = braSize(target.under, target.bust);
@@ -222,8 +259,15 @@ export class BustMode implements Mode {
       notes: [ref.under.note, ref.bust.note, ref.study.caveat],
     });
 
-    const myVol = breastVolume(solveShape(me));
+    const myShape = solveShape(me, s.form);
+    const myVol = breastVolume(myShape);
     const refVol = breastVolume(solveShape(target));
+    const sides = this.q('[data-sides]');
+    sides.hidden = s.form.skew === 0;
+    if (s.form.skew !== 0) {
+      const [left, right] = sideVolumes(myShape);
+      sides.textContent = `Your left is about ${vol(left, u)} and your right about ${vol(right, u)}; the bar shows the average of the two.`;
+    }
     const myGap = me.bust - me.under;
     const refGap = target.bust - target.under;
     const pct = (a: number, b: number) => (b > 0 ? signedPct(percentDiff(a, b)) : '');
@@ -243,7 +287,15 @@ export class BustMode implements Mode {
       u,
     );
 
-    this.exhibit?.set({ user: me, ref: target, unit: u, view: s.view, tone: this.app.state.tone, guides: this.app.state.guides });
+    this.exhibit?.set({
+      user: me,
+      ref: target,
+      form: s.form,
+      unit: u,
+      view: s.view,
+      tone: this.app.state.tone,
+      guides: this.app.state.guides,
+    });
   }
 
   sources(): Source[] {
