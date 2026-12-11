@@ -1,10 +1,24 @@
 import { METHOD_LABEL, resolveReference, STUDIES, studyById, supports, type Firmness, type Reference } from '../data/studies';
+import { condomFit } from '../lib/fit';
 import { cylinderVolume, percentDiff } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
 import { clamp, LIMITS, type Compare, type Measurement } from '../state';
-import { differenceRows, mark, pick, presetRow, renderPercentiles, Slide, studyMeta, TapeField } from '../ui/kit';
+import {
+  differenceRows,
+  escapeHtml,
+  historyOf,
+  mark,
+  newId,
+  pick,
+  presetRow,
+  renderPercentiles,
+  SavedCard,
+  Slide,
+  studyMeta,
+  TapeField,
+} from '../ui/kit';
 import type { App, Mode, Source } from './mode';
 
 /** Seconds for each part of the flaccid-to-erect loop. */
@@ -22,6 +36,7 @@ export class PenisMode implements Mode {
   private root!: HTMLElement;
   private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
   private slides!: { curve: Slide; side: Slide; taper: Slide };
+  private saved!: SavedCard;
 
   /** The play control for the flaccid-to-erect view, which sits over the models. */
   private readonly scrub = {
@@ -69,7 +84,8 @@ export class PenisMode implements Mode {
   referenceLabel(): string {
     // The flaccid-to-erect view shows one model only.
     if (this.s.view === 'rise') return '';
-    return this.s.compare === 'custom' ? 'Custom size' : `${this.reference().study.label} average`;
+    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : 'Custom size';
+    return `${this.reference().study.label} average`;
   }
 
   // ── Flaccid to erect: one loop is rise, hold, fall, hold ────────────────
@@ -182,7 +198,43 @@ export class PenisMode implements Mode {
         <dl class="study-figs figs-3" data-grow></dl>
         <p class="fine" data-grow-note></p>
         <button type="button" class="btn" data-watch>Watch the change</button>
+      </section>
+
+      <section class="card" aria-labelledby="p-fit">
+        <h2 id="p-fit">Condom fit</h2>
+        <div class="fit"><span class="fit-main" data-fit-label></span><span class="fit-sub" data-fit-range></span></div>
+        <p class="fine" data-fit-note></p>
       </section>`;
+
+    this.saved = new SavedCard({
+      id: 'p-saved',
+      onSave: (name) =>
+        this.app.update((s) => {
+          s.saved.push({
+            id: newId(),
+            name,
+            at: Date.now(),
+            mode: 'penis',
+            penis: structuredClone({ sizes: s.penis.sizes, cut: s.penis.cut, shape: s.penis.shape }),
+          });
+        }),
+      onUse: (id) =>
+        this.app.update((s) => {
+          const e = s.saved.find((x) => x.id === id)?.penis;
+          if (!e) return;
+          Object.assign(s.penis, structuredClone({ sizes: e.sizes, cut: e.cut, shape: e.shape }), { edited: true });
+        }),
+      onCompare: (id) =>
+        this.app.update((s) => {
+          const e = s.saved.find((x) => x.id === id);
+          if (!e?.penis) return;
+          s.penis.custom = structuredClone(e.penis.sizes);
+          s.penis.customLabel = e.name;
+          s.penis.compare = 'custom';
+        }),
+      onDelete: (id) => this.app.update((s) => (s.saved = s.saved.filter((x) => x.id !== id))),
+    });
+    panel.append(this.saved.el);
 
     const setMine = (key: keyof Measurement) => (cm: number) =>
       this.app.update((s) => {
@@ -194,6 +246,7 @@ export class PenisMode implements Mode {
       this.app.update((s) => {
         const f = s.penis.firmness;
         s.penis.custom[f] = { ...s.penis.custom[f], [key]: clamp(cm, LIMITS[f][key]) };
+        s.penis.customLabel = null;
       });
     this.fields = {
       length: new TapeField({ id: 'p-len', label: 'Length', tone: 'you', onInput: setMine('length') }),
@@ -235,6 +288,7 @@ export class PenisMode implements Mode {
             length: clamp(ref.length.mean + z * ref.length.sd, LIMITS[f].length),
             girth: clamp(ref.girth.mean + z * ref.girth.sd, LIMITS[f].girth),
           };
+          s.penis.customLabel = null;
         }),
       ),
     );
@@ -316,6 +370,36 @@ export class PenisMode implements Mode {
     );
 
     this.renderGrowth();
+
+    // Condoms are fitted to erect girth, whichever state is on screen.
+    const fit = condomFit(s.sizes.erect.girth);
+    this.q('[data-fit-label]').textContent = fit.label;
+    this.q('[data-fit-range]').textContent = `about ${fit.low} to ${fit.high} mm nominal width`;
+    this.q('[data-fit-note]').textContent =
+      `From your erect girth of ${len(s.sizes.erect.girth, u)}. Nominal width is printed on the pack: it is the condom's width laid flat. ` +
+      'A condom should be slightly smaller round than you are, so this is a rule of thumb and brands differ. Length is rarely the issue; standard condoms are about 18 cm long and unroll only as far as needed.';
+
+    const mine = this.app.state.saved.filter((e) => e.mode === 'penis' && e.penis);
+    const over = historyOf(mine);
+    this.saved.update(
+      [...mine]
+        .sort((a, b) => b.at - a.at)
+        .map((e) => ({
+          id: e.id,
+          name: e.name,
+          at: e.at,
+          summary: `${len(e.penis!.sizes[s.firmness].length, u)} long, ${len(e.penis!.sizes[s.firmness].girth, u)} around, ${s.firmness}`,
+        })),
+      over && {
+        name: over[0].name,
+        times: over.map((e) => e.at),
+        tracks: [
+          { label: 'Length', slot: 1, values: over.map((e) => e.penis!.sizes[s.firmness].length) },
+          { label: 'Girth', slot: 2, values: over.map((e) => e.penis!.sizes[s.firmness].girth) },
+        ],
+      },
+      u,
+    );
 
     this.exhibit?.set({
       user: me,

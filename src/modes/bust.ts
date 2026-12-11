@@ -9,12 +9,26 @@ import {
   type BustReference,
 } from '../data/bust';
 import { METHOD_LABEL } from '../data/studies';
+import { fitAdvice, sisterSizes } from '../lib/fit';
 import { percentDiff } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
 import { breastVolume, sideVolumes, solveShape, type BustSize } from '../scene/torso-shape';
 import { BUST_LIMITS, clamp, type Compare } from '../state';
-import { differenceRows, mark, pick, presetRow, renderPercentiles, Slide, studyMeta, TapeField } from '../ui/kit';
+import {
+  differenceRows,
+  escapeHtml,
+  historyOf,
+  mark,
+  newId,
+  pick,
+  presetRow,
+  renderPercentiles,
+  SavedCard,
+  Slide,
+  studyMeta,
+  TapeField,
+} from '../ui/kit';
 import type { App, Mode, Source } from './mode';
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
@@ -34,6 +48,7 @@ export class BustMode implements Mode {
   private root!: HTMLElement;
   private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField };
   private slides!: { skew: Slide; spread: Slide };
+  private saved!: SavedCard;
 
   constructor(private readonly app: App) {
     this.exhibit = app.kit ? new BustExhibit(app.kit) : null;
@@ -56,7 +71,8 @@ export class BustMode implements Mode {
   }
 
   referenceLabel(): string {
-    return this.s.compare === 'custom' ? 'Custom size' : `${resolveBust(this.s.study).study.label} average`;
+    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : 'Custom size';
+    return `${resolveBust(this.s.study).study.label} average`;
   }
 
   private target(ref: BustReference): BustSize {
@@ -126,7 +142,60 @@ export class BustMode implements Mode {
       <section class="card" aria-labelledby="b-pct">
         <h2 id="b-pct">Where you fall</h2>
         <div class="pcts" data-pct></div>
+      </section>
+
+      <section class="card" aria-labelledby="b-fit">
+        <h2 id="b-fit">Bra fit</h2>
+        <div class="fit"><span class="fit-main" data-fit-size></span><span class="fit-sub" data-fit-sisters></span></div>
+        <div class="bra" data-worn>
+          <span>The size you wear</span>
+          <select data-band aria-label="Band you wear"><option value="">Band</option>${UK_BANDS.map((b) => `<option value="${b}">${b}</option>`).join('')}</select>
+          <select data-cup aria-label="Cup you wear"><option value="">Cup</option>${UK_CUPS.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select>
+        </div>
+        <p class="pct-line" data-fit-advice></p>
+        <p class="fine">UK sizes, read off the standard chart from your two measurements. Sister sizes hold the same cup volume on a different band. Brands cut differently, so treat this as where to start in a fitting room.</p>
       </section>`;
+
+    this.saved = new SavedCard({
+      id: 'b-saved',
+      onSave: (name) =>
+        this.app.update((s) => {
+          s.saved.push({
+            id: newId(),
+            name,
+            at: Date.now(),
+            mode: 'bust',
+            bust: structuredClone({ size: s.bust.size, form: s.bust.form }),
+          });
+        }),
+      onUse: (id) =>
+        this.app.update((s) => {
+          const e = s.saved.find((x) => x.id === id)?.bust;
+          if (!e) return;
+          Object.assign(s.bust, structuredClone({ size: e.size, form: e.form }), { edited: true });
+        }),
+      onCompare: (id) =>
+        this.app.update((s) => {
+          const e = s.saved.find((x) => x.id === id);
+          if (!e?.bust) return;
+          s.bust.custom = { ...e.bust.size };
+          s.bust.customLabel = e.name;
+          s.bust.compare = 'custom';
+        }),
+      onDelete: (id) => this.app.update((s) => (s.saved = s.saved.filter((x) => x.id !== id))),
+    });
+    panel.append(this.saved.el);
+
+    const worn = this.q('[data-worn]');
+    const wornBand = worn.querySelector<HTMLSelectElement>('[data-band]')!;
+    const wornCup = worn.querySelector<HTMLSelectElement>('[data-cup]')!;
+    const setWorn = () =>
+      this.app.update((s) => {
+        s.bust.worn =
+          wornBand.value && wornCup.value ? { band: Number(wornBand.value), cup: Number(wornCup.value) } : null;
+      });
+    wornBand.addEventListener('change', setWorn);
+    wornCup.addEventListener('change', setWorn);
 
     const setMine = (key: keyof BustSize) => (cm: number) =>
       this.app.update((s) => {
@@ -134,7 +203,10 @@ export class BustMode implements Mode {
         s.bust.edited = true;
       });
     const setCustom = (key: keyof BustSize) => (cm: number) =>
-      this.app.update((s) => (s.bust.custom = settle({ ...s.bust.custom, [key]: cm }, key)));
+      this.app.update((s) => {
+        s.bust.custom = settle({ ...s.bust.custom, [key]: cm }, key);
+        s.bust.customLabel = null;
+      });
     this.fields = {
       under: new TapeField({ id: 'b-under', label: 'Under-bust', soft: 'around the ribcage', tone: 'you', wide: true, onInput: setMine('under') }),
       bust: new TapeField({ id: 'b-bust', label: 'Bust', soft: 'around the fullest part', tone: 'you', wide: true, onInput: setMine('bust') }),
@@ -180,6 +252,7 @@ export class BustMode implements Mode {
             { under: ref.under.mean + z * ref.under.sd, bust: ref.bust.mean + z * ref.bust.sd },
             'bust',
           );
+          s.bust.customLabel = null;
         }),
       ),
     );
@@ -200,6 +273,7 @@ export class BustMode implements Mode {
             s.bust.edited = true;
           } else {
             s.bust.custom = size;
+            s.bust.customLabel = null;
           }
         });
       band.addEventListener('change', apply);
@@ -277,6 +351,43 @@ export class BustMode implements Mode {
       { name: 'Bust over under-bust', mine: myGap, theirs: refGap, show: (v) => len(v, u), delta: signedLen(myGap - refGap, u), pct: pct(myGap, refGap) },
       { name: 'Volume, one breast', mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: pct(myVol, refVol) },
     ]);
+
+    this.q('[data-fit-size]').textContent = `UK ${mine.uk}`;
+    const sisters = sisterSizes(mine);
+    this.q('[data-fit-sisters]').textContent = sisters.length ? `sister sizes ${sisters.join(' and ')}` : '';
+    const wornBox = this.q('[data-worn]');
+    const wornBand = wornBox.querySelector<HTMLSelectElement>('[data-band]')!;
+    const wornCup = wornBox.querySelector<HTMLSelectElement>('[data-cup]')!;
+    // With only one of the two chosen there is nothing saved yet: leave the half-made choice alone.
+    if (s.worn) {
+      wornBand.value = String(s.worn.band);
+      wornCup.value = String(s.worn.cup);
+    }
+    this.q('[data-fit-advice]').textContent = s.worn
+      ? fitAdvice(mine, s.worn)
+      : 'Pick the size you wear to check it against your measurements.';
+
+    const kept = this.app.state.saved.filter((e) => e.mode === 'bust' && e.bust);
+    const over = historyOf(kept);
+    this.saved.update(
+      [...kept]
+        .sort((a, b) => b.at - a.at)
+        .map((e) => ({
+          id: e.id,
+          name: e.name,
+          at: e.at,
+          summary: `${len(e.bust!.size.under, u)} under, ${len(e.bust!.size.bust, u)} bust`,
+        })),
+      over && {
+        name: over[0].name,
+        times: over.map((e) => e.at),
+        tracks: [
+          { label: 'Bust', slot: 1, values: over.map((e) => e.bust!.size.bust) },
+          { label: 'Under-bust', slot: 2, values: over.map((e) => e.bust!.size.under) },
+        ],
+      },
+      u,
+    );
 
     renderPercentiles(
       this.q('[data-pct]'),

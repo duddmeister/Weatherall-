@@ -1,0 +1,85 @@
+import { UK_BANDS, UK_CUPS } from '../data/bust';
+
+/**
+ * Rules of thumb that turn measurements into something to shop with.
+ * They are guidance, not standards: brands cut differently.
+ */
+
+export interface CondomFit {
+  /** The name packs use for this range. */
+  label: string;
+  /** Nominal width to look for, in mm: the condom's width laid flat, as printed on the pack. */
+  low: number;
+  high: number;
+}
+
+/**
+ * A condom should be a little smaller round than the erect penis, so it
+ * grips without squeezing: its circumference about 85 to 90% of the girth.
+ * Nominal width is half its circumference, hence girth ÷ 2.35 to ÷ 2.2.
+ */
+export function condomFit(erectGirthCm: number): CondomFit {
+  const low = Math.round((erectGirthCm * 10) / 2.35);
+  const high = Math.round((erectGirthCm * 10) / 2.2);
+  const mid = (low + high) / 2;
+  const label = mid < 49.5 ? 'Snug fit' : mid < 55.5 ? 'Regular' : mid < 60.5 ? 'Large' : 'Extra large';
+  return { label, low, high };
+}
+
+export interface Bra {
+  band: number;
+  cup: number;
+}
+
+const name = (b: Bra) => `${b.band}${UK_CUPS[b.cup]}`;
+const onChart = (b: Bra) => UK_BANDS.includes(b.band) && b.cup >= 0 && b.cup < UK_CUPS.length;
+
+/**
+ * Sizes that hold the same cup volume on a different band: one band down
+ * takes one cup letter up, and the other way round.
+ */
+export function sisterSizes(size: Bra): string[] {
+  return [
+    { band: size.band - 2, cup: size.cup + 1 },
+    { band: size.band + 2, cup: size.cup - 1 },
+  ]
+    .filter(onChart)
+    .map(name);
+}
+
+export interface FitCheck {
+  band: 'right' | 'loose' | 'tight';
+  cups: 'right' | 'small' | 'big';
+}
+
+/**
+ * How the size someone wears compares with the size their measurements point to.
+ * Cup letters only mean something with their band, so cups are compared by
+ * volume: a 36C cup is one step bigger than a 34C cup.
+ */
+export function checkFit(measured: Bra, worn: Bra): FitCheck {
+  const volume = (b: Bra) => b.cup + b.band / 2;
+  const dv = volume(worn) - volume(measured);
+  return {
+    band: worn.band > measured.band ? 'loose' : worn.band < measured.band ? 'tight' : 'right',
+    cups: dv <= -1 ? 'small' : dv >= 1 ? 'big' : 'right',
+  };
+}
+
+/** The check in plain words. */
+export function fitAdvice(measured: Bra, worn: Bra): string {
+  const c = checkFit(measured, worn);
+  if (c.band === 'right' && c.cups === 'right') {
+    return `The ${name(worn)} you wear matches what your measurements point to.`;
+  }
+  const parts: string[] = [];
+  if (c.band === 'loose') {
+    parts.push('the band is probably too loose, which lets it ride up at the back and leaves the straps doing the work');
+  } else if (c.band === 'tight') {
+    parts.push('the band is probably too tight');
+  }
+  if (c.cups === 'small') parts.push('the cups are probably too small');
+  else if (c.cups === 'big') parts.push('the cups are probably too big');
+  const text = parts.join(', and ');
+  return `Against your measurements, in the ${name(worn)} you wear ${text}. Try a ${name(measured)}.`;
+}

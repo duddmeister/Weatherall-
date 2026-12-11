@@ -1,6 +1,7 @@
 import { percentile, percentileLabel, Z90, zScore } from '../lib/stats';
 import { CM_PER_IN, decimals, fromCm, len, num, toCm, type Unit } from '../lib/units';
 import { renderDistribution } from './chart';
+import { renderHistory, type Track } from './history';
 
 /** Call `onPick` with the data-v of whichever button in the group is pressed. */
 export function pick(group: HTMLElement, onPick: (value: string) => void): void {
@@ -296,3 +297,119 @@ export function studyMeta(o: {
       .map((n) => `<p class="note">${n}</p>`)
       .join('')}`;
 }
+
+export interface SavedRow {
+  id: string;
+  name: string;
+  at: number;
+  /** The measurements in a few words. */
+  summary: string;
+}
+
+export interface SavedHistory {
+  name: string;
+  times: number[];
+  tracks: Track[];
+}
+
+/**
+ * The card that keeps named sets of measurements: save the current ones,
+ * bring a saved set back, compare against it, or delete it. Sets saved under
+ * one name on different days also draw as a line over time.
+ */
+export class SavedCard {
+  readonly el = document.createElement('section');
+  private readonly list: HTMLElement;
+  private readonly history: HTMLElement;
+  private readonly chart: HTMLElement;
+  private readonly title: HTMLElement;
+  private readonly input: HTMLInputElement;
+
+  constructor(o: {
+    id: string;
+    onSave: (name: string) => void;
+    onUse: (id: string) => void;
+    onCompare: (id: string) => void;
+    onDelete: (id: string) => void;
+  }) {
+    this.el.className = 'card';
+    this.el.setAttribute('aria-labelledby', `${o.id}-h`);
+    this.el.innerHTML = `
+      <h2 id="${o.id}-h">Saved</h2>
+      <form class="save-form">
+        <input id="${o.id}-name" type="text" maxlength="24" placeholder="A name, such as Me" aria-label="Name to save these numbers under" autocomplete="off" />
+        <button class="btn" type="submit">Save</button>
+      </form>
+      <p class="fine">Kept on this device only. Save under the same name on different days to see the change over time.</p>
+      <div class="saved-list"></div>
+      <div class="history" hidden>
+        <h3></h3>
+        <div class="chart"></div>
+      </div>`;
+    this.list = this.el.querySelector('.saved-list')!;
+    this.history = this.el.querySelector('.history')!;
+    this.chart = this.el.querySelector('.chart')!;
+    this.title = this.el.querySelector('h3')!;
+    this.input = this.el.querySelector('input')!;
+
+    this.el.querySelector('form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      o.onSave(this.input.value.trim() || 'Me');
+    });
+    this.list.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+      const id = b?.closest<HTMLElement>('[data-id]')?.dataset.id;
+      if (!b || !id) return;
+      if (b.dataset.act === 'use') o.onUse(id);
+      else if (b.dataset.act === 'compare') o.onCompare(id);
+      else if (b.dataset.armed) o.onDelete(id);
+      else {
+        // Deleting takes a second press, so a slip of the finger costs nothing.
+        b.dataset.armed = '1';
+        b.textContent = 'Really delete?';
+        setTimeout(() => {
+          if (!b.isConnected) return;
+          delete b.dataset.armed;
+          b.textContent = 'Delete';
+        }, 3500);
+      }
+    });
+  }
+
+  update(rows: SavedRow[], history: SavedHistory | null, unit: Unit): void {
+    const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    this.list.innerHTML = rows
+      .map(
+        (r) => `
+        <div class="saved-row" data-id="${r.id}">
+          <div class="saved-main"><b>${escapeHtml(r.name)}</b><span>${date(r.at)}</span><span class="saved-sum">${r.summary}</span></div>
+          <div class="saved-acts">
+            <button type="button" data-act="use">Use</button>
+            <button type="button" data-act="compare">Compare</button>
+            <button type="button" data-act="delete">Delete</button>
+          </div>
+        </div>`,
+      )
+      .join('');
+    this.history.hidden = !history;
+    if (history) {
+      this.title.textContent = `${history.name} over time`;
+      renderHistory(this.chart, history.times, history.tracks, unit);
+    }
+  }
+}
+
+/** Names are typed by the person and go into markup, so they are escaped. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+/** The newest saved name's entries in date order, when there are at least two of them to draw. */
+export function historyOf<T extends { name: string; at: number }>(entries: T[]): T[] | null {
+  if (entries.length < 2) return null;
+  const newest = entries.reduce((a, b) => (b.at > a.at ? b : a));
+  const same = entries.filter((e) => e.name.toLowerCase() === newest.name.toLowerCase()).sort((a, b) => a.at - b.at);
+  return same.length >= 2 ? same : null;
+}
+
+export const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

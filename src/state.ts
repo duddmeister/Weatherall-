@@ -16,11 +16,24 @@ export type ModeId = 'penis' | 'bust';
 /** Compare against a study's average, or against a size typed in. */
 export type Compare = 'study' | 'custom';
 
+/** A set of measurements kept under a name, with the date it was saved. */
+export interface Saved {
+  id: string;
+  name: string;
+  /** When it was saved, in milliseconds since 1970. */
+  at: number;
+  mode: ModeId;
+  penis?: { sizes: Record<Firmness, Measurement>; cut: boolean; shape: PairShape };
+  bust?: { size: BustSize; form: BustForm };
+}
+
 export interface PenisState {
   firmness: Firmness;
   /** Centimetres, one pair per state. */
   sizes: Record<Firmness, Measurement>;
   custom: Record<Firmness, Measurement>;
+  /** The name of the saved set the custom size was taken from, if it was. */
+  customLabel: string | null;
   compare: Compare;
   study: string;
   view: ViewId;
@@ -37,6 +50,9 @@ export interface BustState {
   /** Left-right difference and spacing of the person's own model. */
   form: BustForm;
   custom: BustSize;
+  customLabel: string | null;
+  /** The UK size the person actually wears, to check against what they measure. */
+  worn: { band: number; cup: number } | null;
   compare: Compare;
   study: string;
   view: BustView;
@@ -54,6 +70,11 @@ export interface AppState {
   pxPerCm: number | null;
   /** Whether the models are being shown at real size. Never saved: the app always opens fitted. */
   trueSize: boolean;
+  /** Blur every figure on screen, for when someone is nearby. */
+  hideNumbers: boolean;
+  /** The PIN that opens the app, kept only as a salted hash. */
+  lock: { salt: string; hash: string } | null;
+  saved: Saved[];
   penis: PenisState;
   bust: BustState;
 }
@@ -88,6 +109,9 @@ export function defaults(): AppState {
     prop: null,
     pxPerCm: null,
     trueSize: false,
+    hideNumbers: false,
+    lock: null,
+    saved: [],
     penis: {
       firmness: 'erect',
       sizes: {
@@ -100,6 +124,7 @@ export function defaults(): AppState {
         flaccid: { length: 10.5, girth: 10.0 },
         stretched: { length: 15.0, girth: 10.0 },
       },
+      customLabel: null,
       compare: 'study',
       study: DEFAULT_STUDY,
       view: 'side',
@@ -111,6 +136,8 @@ export function defaults(): AppState {
       size: { under: 78, bust: 95 },
       form: { skew: 0, spread: 0 },
       custom: { under: 75, bust: 88 },
+      customLabel: null,
+      worn: null,
       compare: 'study',
       study: DEFAULT_BUST_STUDY,
       view: 'front',
@@ -142,6 +169,48 @@ function readBust(into: BustSize, from: unknown): void {
   }
 }
 
+function readSaved(raw: unknown): Saved | null {
+  const o = (raw ?? {}) as Partial<Saved>;
+  if (typeof o.id !== 'string' || typeof o.name !== 'string' || !num(o.at)) return null;
+  const base = { id: o.id, name: o.name.slice(0, 24), at: o.at };
+  const d = defaults();
+  if (o.mode === 'penis' && o.penis) {
+    const sizes = d.penis.sizes;
+    readSizes(sizes, o.penis.sizes);
+    const sh = (o.penis.shape ?? {}) as Partial<PairShape>;
+    return {
+      ...base,
+      mode: 'penis',
+      penis: {
+        sizes,
+        cut: o.penis.cut !== false,
+        shape: {
+          curve: num(sh.curve) ? clamp(sh.curve, [-40, 40]) : 0,
+          side: num(sh.side) ? clamp(sh.side, [-30, 30]) : 0,
+          taper: num(sh.taper) ? clamp(sh.taper, [-1, 1]) : 0,
+        },
+      },
+    };
+  }
+  if (o.mode === 'bust' && o.bust) {
+    const size = d.bust.size;
+    readBust(size, o.bust.size);
+    const fm = (o.bust.form ?? {}) as Partial<BustForm>;
+    return {
+      ...base,
+      mode: 'bust',
+      bust: {
+        size,
+        form: {
+          skew: num(fm.skew) ? clamp(fm.skew, [-0.3, 0.3]) : 0,
+          spread: num(fm.spread) ? clamp(fm.spread, [-1, 1]) : 0,
+        },
+      },
+    };
+  }
+  return null;
+}
+
 /** Saved state, checked field by field so a stale or damaged entry can never break the page. */
 export function load(): AppState {
   const s = defaults();
@@ -155,12 +224,18 @@ export function load(): AppState {
       if (typeof o.guides === 'boolean') s.guides = o.guides;
       if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
       if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
+      s.hideNumbers = o.hideNumbers === true;
+      if (o.lock && typeof o.lock.salt === 'string' && typeof o.lock.hash === 'string') {
+        s.lock = { salt: o.lock.salt, hash: o.lock.hash };
+      }
+      if (Array.isArray(o.saved)) s.saved = o.saved.map(readSaved).filter((x): x is Saved => x !== null).slice(-200);
 
       const p = (o.penis ?? {}) as Partial<PenisState>;
       if (FIRMNESS.includes(p.firmness as Firmness)) s.penis.firmness = p.firmness!;
       readSizes(s.penis.sizes, p.sizes);
       readSizes(s.penis.custom, p.custom);
       if (compare(p.compare)) s.penis.compare = p.compare;
+      if (typeof p.customLabel === 'string') s.penis.customLabel = p.customLabel.slice(0, 24);
       if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
       if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
       if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
@@ -177,6 +252,8 @@ export function load(): AppState {
       if (num(fm.skew)) s.bust.form.skew = clamp(fm.skew, [-0.3, 0.3]);
       if (num(fm.spread)) s.bust.form.spread = clamp(fm.spread, [-1, 1]);
       if (compare(b.compare)) s.bust.compare = b.compare;
+      if (typeof b.customLabel === 'string') s.bust.customLabel = b.customLabel.slice(0, 24);
+      if (b.worn && num(b.worn.band) && num(b.worn.cup)) s.bust.worn = { band: b.worn.band, cup: b.worn.cup };
       if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
       if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
       s.bust.edited = b.edited === true;

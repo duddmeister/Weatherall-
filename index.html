@@ -35,7 +35,10 @@
         ></canvas>
         <div id="labels" class="labels" aria-hidden="true"></div>
         <div class="legend" id="legend"></div>
-        <button type="button" class="stage-btn" id="true-toggle" aria-pressed="false">Real size</button>
+        <div class="stage-btns">
+          <button type="button" class="stage-btn" id="true-toggle" aria-pressed="false">Real size</button>
+          <button type="button" class="stage-btn" id="hide-toggle" aria-pressed="false">Hide numbers</button>
+        </div>
         <p class="hint" id="hint">Drag a model to bend it. Drag around it to turn the view.</p>
         <div class="scrub" id="scrub" hidden>
           <button type="button" id="scrub-play">Play</button>
@@ -77,6 +80,27 @@
           </div>
         </section>
 
+        <section class="card" aria-labelledby="h-priv">
+          <h2 id="h-priv">Privacy</h2>
+          <div class="look">
+            <label class="look-row switch">
+              <span>Hide numbers</span>
+              <input type="checkbox" id="hide" />
+            </label>
+            <div class="look-row" id="pin-row">
+              <span>PIN lock <span class="soft" id="pin-state"></span></span>
+              <div class="acts">
+                <button type="button" class="btn btn-quiet" id="pin-set">Set a PIN</button>
+                <button type="button" class="btn btn-quiet" id="pin-remove" hidden>Remove</button>
+              </div>
+            </div>
+          </div>
+          <p class="fine">
+            The PIN stops the app being opened casually and locks it again whenever you leave it. It does not
+            encrypt what is stored on the device.
+          </p>
+        </section>
+
         <section class="card" aria-labelledby="h-src">
           <h2 id="h-src">Sources</h2>
           <ol id="sources" class="sources"></ol>
@@ -101,6 +125,32 @@
         </footer>
       </main>
     </div>
+    <div class="sheet sheet-solid" id="lock" role="dialog" aria-modal="true" aria-labelledby="lock-title" hidden>
+      <form class="sheet-body" id="lock-form">
+        <h2 id="lock-title">Calibre is locked</h2>
+        <input type="password" id="lock-pin" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" placeholder="PIN" />
+        <p id="lock-msg" role="status"></p>
+        <div class="sheet-actions">
+          <button type="submit" class="btn">Unlock</button>
+        </div>
+        <button type="button" class="link" id="lock-forgot">Forgot it? Erase everything</button>
+      </form>
+    </div>
+
+    <div class="sheet" id="pin-sheet" role="dialog" aria-modal="true" aria-labelledby="pin-title" hidden>
+      <form class="sheet-body" id="pin-form">
+        <h2 id="pin-title">Set a PIN</h2>
+        <p id="pin-help">Four to eight digits. You will need it every time you open the app.</p>
+        <input type="password" id="pin-a" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" placeholder="PIN" />
+        <input type="password" id="pin-b" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN again" placeholder="PIN again" />
+        <p id="pin-msg" role="status"></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-quiet" id="pin-cancel">Cancel</button>
+          <button type="submit" class="btn" id="pin-ok">Save</button>
+        </div>
+      </form>
+    </div>
+
     <div class="sheet" id="calibrate" role="dialog" aria-modal="true" aria-labelledby="calibrate-title" hidden>
       <div class="sheet-body">
         <h2 id="calibrate-title">Match a bank card</h2>
