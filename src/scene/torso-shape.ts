@@ -30,8 +30,16 @@ export const EVEN: BustForm = { skew: 0, spread: 0 };
 /** Depth of the ribcage as a share of its width, and how square its outline is. */
 const DEPTH = 0.7;
 const SQUARENESS = 0.8;
-/** How much bigger the bare chest is at the fullest part than at the under-bust line. */
-const CHEST_FLARE = 1.1;
+/**
+ * How much bigger the bare chest is at the fullest part than at the under-bust line.
+ *
+ * This and the footprint below are set against the one study that reports the two tape
+ * measurements and scanned breasts for the same women (Coltman 2022, 97 soldiers: under-bust
+ * 76.9 cm and bust 89.7 cm on average, with breasts standing 4.35 cm out from the chest wall,
+ * 15.2 cm tall and 365 mL each). At those two tape figures the model stands 4.3 cm out, is
+ * 14.8 cm tall and holds about 350 mL.
+ */
+const CHEST_FLARE = 1.075;
 /** How the mound falls away from its peak (see `lift`). */
 const ROUND_BELOW = 0.6;
 const SLOPE_ABOVE = 1.3;
@@ -140,6 +148,8 @@ function shapeAt(under: number, bust: number, projection: number, form: BustForm
   const a = under / UNIT_PERIMETER;
   const fold = 7 * kv;
   const p = projection;
+  const apex = fold + 5.3 * kv + 0.25 * p;
+  const top = fold + 17.5 * kv;
   return {
     under,
     bust,
@@ -147,8 +157,8 @@ function shapeAt(under: number, bust: number, projection: number, form: BustForm
     a,
     b: a * DEPTH,
     fold,
-    apex: fold + 5.0 * kv + 0.25 * p,
-    top: fold + 17.5 * kv,
+    apex,
+    top,
     projection: p,
     pL: p * (1 + d),
     pR: p * (1 - d),
@@ -156,9 +166,10 @@ function shapeAt(under: number, bust: number, projection: number, form: BustForm
     sagR: sagOf(p * (1 - d)),
     spacing,
     rIn: spacing - 0.018 * under,
-    rOut: 0.056 * under + 0.13 * p,
-    rUp: 0.09 * under + 0.2 * p,
-    rDown: 5.0 * kv + 0.25 * p,
+    rOut: 0.07 * under + 0.13 * p,
+    // The slope above never reaches past the top of the section, however full the breast.
+    rUp: Math.max(2, Math.min(0.098 * under + 0.2 * p, top - apex)),
+    rDown: 5.3 * kv + 0.25 * p,
   };
 }
 

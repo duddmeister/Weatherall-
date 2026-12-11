@@ -6,11 +6,12 @@ import {
   UK_BANDS,
   UK_CUPS,
   VOLUME_CONTEXT,
+  VOLUME_SAMPLE,
   type BustReference,
 } from '../data/bust';
 import { METHOD_LABEL } from '../data/studies';
 import { fitAdvice, sisterSizes } from '../lib/fit';
-import { percentDiff } from '../lib/stats';
+import { logNormalPercentile, percentDiff, percentileLabel } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
 import { breastVolume, sideVolumes, solveShape, type BustSize } from '../scene/torso-shape';
@@ -143,8 +144,9 @@ export class BustMode implements Mode {
         <p class="fine">
           Volume is the model's own estimate for one breast, worked out from the shape that fits your two
           measurements. It is a guide, not a measurement: real breasts of the same size differ in shape.
-          For scale, 385 Turkish students averaged 407 mL a breast, and across 356 Australian women volumes
-          ran from 48 to 3,100 mL.
+          The model is set so that the average tape measurements of the 97 soldiers in Coltman 2022 give
+          about their average scanned volume (365 mL). For scale, 385 Turkish students averaged 407 mL a
+          breast, and across 356 Australian women volumes ran from 48 to 3,100 mL.
         </p>
       </section>
 
@@ -406,6 +408,24 @@ export class BustMode implements Mode {
       ],
       u,
     );
+    if (myVol > 0) {
+      // Only one sample had its volumes measured, so this line always refers to it, whichever study is picked.
+      const v = VOLUME_SAMPLE.volume;
+      const p = logNormalPercentile(myVol, v.mean, v.sd);
+      const where = p > 99 ? 'more than 99' : p < 1 ? 'fewer than 1' : `about ${Math.min(99, Math.max(1, Math.round(p)))}`;
+      this.q('[data-pct]').insertAdjacentHTML(
+        'beforeend',
+        `<div class="pct">
+          <div class="pct-head">
+            <span class="pct-name">Volume</span>
+            <span class="pct-value">${percentileLabel(p)}</span>
+            <span class="pct-unit">percentile <b class="tag">estimate</b></span>
+          </div>
+          <p class="pct-line">Fuller than ${where} in 100 of the ${v.n} soldiers scanned for ${VOLUME_SAMPLE.label}, who averaged ${vol(v.mean, u)} a breast (from ${vol(v.min, u)} to ${vol(v.max, u)}).</p>
+          <p class="fine">Rougher than the two above: your volume is the model's estimate, theirs were measured from 3D scans in a sports bra. Volumes are lopsided, with a few women far above the average, so this uses a skewed (log-normal) curve fitted to the study's average and spread.</p>
+        </div>`,
+      );
+    }
 
     this.exhibit?.set({
       user: me,
@@ -423,6 +443,6 @@ export class BustMode implements Mode {
   }
 
   smallPrint(): string {
-    return 'Both sets of averages come from adult women serving in an army, who are younger and leaner than the population at large; sources that measure both figures in everyday women, with the spread, are scarce. Percentiles assume a bell-shaped spread around each average. This is for information, not diagnosis. If a change in your breasts worries you, a GP is the right person to ask.';
+    return 'All three sets of averages come from adult women serving in an army, who are younger and leaner than the population at large; sources that measure both figures in everyday women, with the spread, are scarce. Percentiles assume a bell-shaped spread around each average. This is for information, not diagnosis. If a change in your breasts worries you, a GP is the right person to ask.';
   }
 }

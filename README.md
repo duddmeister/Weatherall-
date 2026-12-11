@@ -84,7 +84,8 @@ cd android && ./gradlew assembleRelease
 
 ## Reference data
 
-All figures are in `src/data/studies.ts`, in centimetres, taken from the published abstracts.
+All figures are in `src/data/studies.ts`, in centimetres, taken from the published abstracts, or
+from the full text where a paper is open access.
 
 | Source | Who | How |
 | --- | --- | --- |
@@ -103,6 +104,14 @@ Things worth knowing about the numbers:
 - **The two meta-analyses report no spread between individual men**, only pooled means. For those,
   the percentile uses Veale 2015's standard deviation and is marked as an estimate.
 - **Belladelli 2023 reports no girth**, so Veale 2015's girth stands in, with a note on screen.
+- **By region.** The two meta-analyses also pool their studies by where the men lived, and the
+  picker lists those under each review: six continents from Belladelli 2023 (Table 2: flaccid,
+  stretched and erect length; Oceania erect only) and the six WHO regions from Mostafaei 2025
+  (flaccid and stretched length, flaccid girth; no erect figures by region). These are averages of
+  study averages, some resting on very few studies, so the app shows the review's 95% interval for
+  each one (Mostafaei's is worked out from its standard errors) and marks the percentiles as
+  estimates. Two oddities are stated on screen: Mostafaei's summary and results disagree for the
+  Americas (the results are used), and its South-East Asia figures match Promodu 2007 to the decimal.
 - **Girth is not measured stretched**, so the flaccid girth is used for that state.
 - **Promodu 2007**: means are from the abstract; the standard deviations are as tabulated in the
   Veale 2015 review.
@@ -118,22 +127,33 @@ Figures are in `src/data/bust.ts`.
 
 | Source | Who | Under-bust | Bust |
 | --- | --- | --- | --- |
-| Coltman et al. 2022, *Front Sports Act Living* | Women in the Australian Army | 76.5 ± 5.9 cm | 90.7 ± 7.5 cm |
+| Coltman et al. 2022, *Front Sports Act Living* | 97 women in the Australian Army | 76.9 ± 5.6 cm | 89.7 ± 8.6 cm |
+| AWAS (Edwards et al. 2014), as tabulated in Coltman 2022 | Women in the Australian Army | 76.5 ± 5.9 cm | 90.7 ± 7.5 cm |
 | ANSUR II, 2012 (US Army Natick TR-15/007) | 1,986 women in the US Army | not measured | 94.7 ± 8.3 cm |
 
 - **This data is thinner than the other mode's.** Sources that measure both figures in everyday
   women, and report the spread, are scarce: most "average bra size" numbers come from retailers'
-  sales. Both sources here are army samples, who are younger and leaner than the population at
-  large, and the app says so on screen. The Coltman figures are as tabulated in the paper, which sets
-  its 97 measured soldiers beside the Australian Army's own survey.
+  sales. All three sources here are army samples, who are younger and leaner than the population at
+  large, and the app says so on screen.
+- **Coltman 2022 is two samples in one table**: its own 97 soldiers, and the Australian Army's
+  earlier survey (AWAS) quoted beside them. They are listed separately. The paper does not give the
+  number of women in the survey.
 - **ANSUR II did not measure under-bust**, so the Coltman figure stands in, with a note.
+- **Coltman 2022 also scanned each breast in 3D** (in a fitted sports bra): 365 ± 168 mL, from 104
+  to 886 mL, standing 4.35 cm out from the chest wall. That is the only sample here with the tape
+  measurements and measured volumes of the same women, so it does two jobs. The volume percentile
+  compares the model's estimate with it, using a log-normal curve because volumes are skewed. And
+  the chest model is calibrated on it (below).
 - **Bra sizes** follow the European standard (EN 13402), which defines them from the two tape
   measurements; UK and US labels are the usual chart equivalents. Brands cut differently.
 - **Volume is the model's estimate, not a measurement.** The chest model is built so that a tape
   around it gives back exactly the two numbers entered (the tape bridges the gap between the breasts,
-  as a real one does); the volume is what that shape holds. Its proportions are tuned so each cup at
-  a 75 band lands in the range usually quoted for it, about 240 mL at A to about 700 mL at E
-  (the model gives roughly 255, 425 and 625 mL at A, C and E).
+  as a real one does); the volume is what that shape holds. Its proportions are set against
+  Coltman 2022: at that study's average tape measurements (76.9 and 89.7 cm) the model stands
+  4.3 cm out, is 14.8 cm tall and holds about 350 mL a breast, against 4.35 cm, 15.2 cm and 365 mL
+  measured. It gives roughly 350, 550 and 770 mL at A, C and E on a 75 band, a little above the
+  range usually quoted for those cups (about 240 mL at A to about 700 mL at E). The model's breasts are
+  narrower than the study's (12.7 cm against 15.8 cm), whose outline runs further round the side.
   For scale, 385 Turkish students averaged 407 mL a breast (Avşar 2010), and across 356 Australian
   women volumes ran from 48 to 3,100 mL (Coltman 2017).
 

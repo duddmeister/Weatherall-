@@ -1,7 +1,17 @@
-import { METHOD_LABEL, resolveReference, STUDIES, studyById, supports, type Firmness, type Reference } from '../data/studies';
+import {
+  METHOD_LABEL,
+  resolveReference,
+  sourceName,
+  STUDIES,
+  studyById,
+  studyGroups,
+  supports,
+  type Firmness,
+  type Reference,
+} from '../data/studies';
 import { condomFit } from '../lib/fit';
 import { cylinderVolume, percentDiff } from '../lib/stats';
-import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
+import { len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
 import { clamp, LIMITS, type Compare, type Measurement } from '../state';
@@ -337,12 +347,26 @@ export class PenisMode implements Mode {
     this.slides.side.update(s.shape.side);
     this.slides.taper.update(s.shape.taper);
 
-    this.q('[data-study]').innerHTML = STUDIES.map((st) => {
-      const ok = supports(st, s.firmness);
-      return `<option value="${st.id}"${ok ? '' : ' disabled'}${st.id === ref.study.id ? ' selected' : ''}>${st.label} · ${st.region}${ok ? '' : ` (no ${s.firmness} data)`}</option>`;
-    }).join('');
+    this.q('[data-study]').innerHTML = studyGroups()
+      .map(
+        (g) =>
+          `<optgroup label="${g.heading}">${g.studies
+            .map((st) => {
+              const ok = supports(st, s.firmness);
+              // Under a review's own heading the region's name is enough.
+              const name = st.group ? st.label.replace(' (WHO)', '') : `${st.label} · ${st.region}`;
+              return `<option value="${st.id}"${ok ? '' : ' disabled'}${st.id === ref.study.id ? ' selected' : ''}>${name}${ok ? '' : ` (no ${s.firmness} data)`}</option>`;
+            })
+            .join('')}</optgroup>`,
+      )
+      .join('');
 
     const wanted = studyById(s.study);
+    // A pooled average is itself only known within a range; say so when the review gives one.
+    const unsure = (what: string, ci?: [number, number]) =>
+      ci
+        ? `The average ${what} is the review's best estimate: it puts the true figure between ${num(ci[0], u)} and ${len(ci[1], u)} (95% interval).`
+        : undefined;
     this.q('[data-meta]').innerHTML = studyMeta({
       method: METHOD_LABEL[ref.study.method],
       methodClass: ref.study.method,
@@ -356,6 +380,8 @@ export class PenisMode implements Mode {
           ? `${wanted.label} has no ${s.firmness} figures, so ${ref.study.label} is shown instead.`
           : undefined,
         ref.girth.note,
+        unsure('length', ref.length.ci),
+        unsure('girth', ref.girth.ci),
         ref.study.caveat,
       ],
     });
@@ -368,7 +394,7 @@ export class PenisMode implements Mode {
       { name: 'Volume', mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: signedPct(percentDiff(myVol, refVol)) },
     ]);
 
-    const borrowed = (b: boolean) => (b ? `${ref.study.label} gives no spread, so Veale 2015's is used.` : undefined);
+    const borrowed = (b: boolean) => (b ? `${sourceName(ref.study)} gives no spread, so Veale 2015's is used.` : undefined);
     renderPercentiles(
       this.q('[data-pct]'),
       [
@@ -461,7 +487,8 @@ export class PenisMode implements Mode {
   }
 
   sources(): Source[] {
-    return STUDIES.map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
+    // Regional figures share their review's entry.
+    return STUDIES.filter((st) => !st.group).map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
   }
 
   smallPrint(): string {

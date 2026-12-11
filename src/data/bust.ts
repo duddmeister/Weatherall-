@@ -5,6 +5,9 @@
  * bust is measured around the fullest part. Good sources that report both,
  * with the spread between women, are scarce: most published "average bra
  * size" figures come from retailers' sales, not from measuring anyone.
+ *
+ * The Australian figures are from the full text of Coltman 2022 (Table 4),
+ * which sets its own 97 soldiers beside the Army's earlier survey.
  */
 
 import type { Measure, Method, Resolved } from './studies';
@@ -21,22 +24,41 @@ export interface BustStudy {
   caveat?: string;
   under?: Measure;
   bust?: Measure;
+  /** Volume of one breast in mL, where it was measured, with the smallest and largest seen. */
+  volume?: { mean: number; sd: number; n: number; min: number; max: number };
 }
+
+const SOLDIERS =
+  'Soldiers are younger and leaner than the population at large, so everyday averages are likely to be a little higher.';
 
 export const BUST_STUDIES: BustStudy[] = [
   {
     id: 'coltman2022',
     label: 'Coltman 2022',
-    region: 'Australian Army',
+    region: 'Australian Army, scanned',
     cite: 'Coltman CE, Brisbine BR, Molloy RH, Steele JR. Front Sports Act Living. 2022;4:821210.',
     title:
       'Effect of torso and breast characteristics on the perceived fit of body armour systems among female soldiers',
     population:
-      'Women serving in the Australian Army, measured by trained staff: 97 in the study, set beside the Army’s own anthropometric survey.',
+      '97 women serving in the Australian Army (average age 25.6), taped by trained staff in a bra, then scanned in 3D in a fitted sports bra to measure each breast.',
     method: 'clinician',
-    url: 'https://www.frontiersin.org/articles/10.3389/fspor.2022.821210/full',
-    caveat:
-      'Soldiers are younger and leaner than the population at large, so everyday averages are likely to be a little higher.',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8959632/',
+    caveat: SOLDIERS,
+    under: { mean: 76.9, sd: 5.6, n: 97 },
+    bust: { mean: 89.7, sd: 8.6, n: 97 },
+    volume: { mean: 365.2, sd: 167.7, n: 97, min: 103.6, max: 885.8 },
+  },
+  {
+    id: 'awas2014',
+    label: 'AWAS 2014',
+    region: 'Australian Army survey',
+    cite: 'Edwards M, Furnell A, Coleman J, Davis S. A preliminary anthropometry standard for Australian Army equipment evaluation. Defence Science and Technology Organisation; 2014.',
+    title: 'Australian Warfighter Anthropometry Survey: the figures for women, as tabulated in Coltman 2022',
+    population:
+      'Women serving in the Australian Army, measured for the Army’s own body-size survey. The figures are quoted from Coltman 2022, which does not give the number of women.',
+    method: 'clinician',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8959632/',
+    caveat: SOLDIERS,
     under: { mean: 76.5, sd: 5.9 },
     bust: { mean: 90.7, sd: 7.5 },
   },
@@ -49,13 +71,15 @@ export const BUST_STUDIES: BustStudy[] = [
     population: '1,986 women serving in the US Army, measured by trained anthropometrists.',
     method: 'clinician',
     url: 'https://apps.dtic.mil/sti/pdfs/ADA611869.pdf',
-    caveat:
-      'Soldiers are younger and leaner than the population at large, so everyday averages are likely to be a little higher.',
+    caveat: SOLDIERS,
     bust: { mean: 94.7, sd: 8.3, n: 1986 },
   },
 ];
 
 export const DEFAULT_BUST_STUDY = 'coltman2022';
+
+/** The one sample here whose breast volumes were measured, not estimated. */
+export const VOLUME_SAMPLE = BUST_STUDIES[0] as BustStudy & { volume: NonNullable<BustStudy['volume']> };
 
 /** Published breast volumes, for scale beside the model's own estimate. */
 export const VOLUME_CONTEXT = [

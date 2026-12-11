@@ -51,6 +51,18 @@ export function percentile(x: number, mean: number, sd: number): number {
 }
 
 /**
+ * Share of a log-normal population below x, as 0–100, for a quantity that cannot be negative
+ * and has a long tail of large values (volumes, weights). The curve is the one with the given
+ * average and spread.
+ */
+export function logNormalPercentile(x: number, mean: number, sd: number): number {
+  if (x <= 0) return 0;
+  const s2 = Math.log(1 + (sd * sd) / (mean * mean));
+  const mu = Math.log(mean) - s2 / 2;
+  return normalCdf((Math.log(x) - mu) / Math.sqrt(s2)) * 100;
+}
+
+/**
  * Volume of a cylinder with the given length and circumference.
  * The usual approximation for this measurement: V = L · C² / 4π.
  */

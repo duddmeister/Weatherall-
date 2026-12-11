@@ -29,15 +29,35 @@ describe('chest model', () => {
     expect(breastVolume(s)).toBe(0);
   });
 
-  it('gives volumes in the range published for each cup at a 75 band', () => {
-    // Commonly quoted figures run from about 240 mL at A to about 700 mL at E.
+  it('agrees with women who were both taped and scanned', () => {
+    // Coltman 2022, 97 soldiers: under-bust 76.9 cm, bust 89.7 cm, and breasts that stood
+    // 4.35 cm out from the chest wall, were 15.2 cm tall and held 365 mL each, on average.
+    const s = solveShape({ under: 76.9, bust: 89.7 });
+    expect(Math.abs(s.projection - 4.35)).toBeLessThan(0.4);
+    expect(Math.abs(s.rUp + s.rDown - 15.2)).toBeLessThan(1);
+    expect(breastVolume(s)).toBeGreaterThan(310);
+    expect(breastVolume(s)).toBeLessThan(400);
+  });
+
+  it('steps up through the cups at a 75 band', () => {
     const vol = (bust: number) => breastVolume(solveShape({ under: 75, bust }));
-    expect(vol(88)).toBeGreaterThan(180);
-    expect(vol(88)).toBeLessThan(320);
-    expect(vol(92)).toBeGreaterThan(360);
-    expect(vol(92)).toBeLessThan(500);
-    expect(vol(96)).toBeGreaterThan(540);
-    expect(vol(96)).toBeLessThan(720);
+    expect(vol(88)).toBeGreaterThan(290);
+    expect(vol(88)).toBeLessThan(410);
+    expect(vol(92)).toBeGreaterThan(470);
+    expect(vol(92)).toBeLessThan(630);
+    expect(vol(96)).toBeGreaterThan(680);
+    expect(vol(96)).toBeLessThan(870);
+  });
+
+  it('keeps the slope above the breast inside the section', () => {
+    for (const [under, bust] of [
+      [75, 104],
+      [70, 120],
+      [100, 160],
+    ]) {
+      const s = solveShape({ under, bust });
+      expect(s.apex + s.rUp).toBeLessThanOrEqual(s.top + 1e-9);
+    }
   });
 
   it('grows steadily with the bust measurement', () => {
