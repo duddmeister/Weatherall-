@@ -88,6 +88,15 @@ export class PenisMode implements Mode {
     return `${this.reference().study.label} average`;
   }
 
+  caption(): string[] {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const say = (m: Measurement) => `${len(m.length, u)} long, ${len(m.girth, u)} around`;
+    if (s.view === 'rise') return [`Flaccid ${say(s.sizes.flaccid)}`, `Erect ${say(s.sizes.erect)}`];
+    const versus = this.s.compare === 'custom' ? (s.customLabel ?? 'Custom size') : `${this.reference().study.label} average`;
+    return [`You, ${s.firmness}: ${say(s.sizes[s.firmness])}`, `${versus}: ${say(this.target(this.reference()))}`];
+  }
+
   // ── Flaccid to erect: one loop is rise, hold, fall, hold ────────────────
 
   private play(): void {

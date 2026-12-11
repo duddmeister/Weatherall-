@@ -38,6 +38,7 @@
         <div class="stage-btns">
           <button type="button" class="stage-btn" id="true-toggle" aria-pressed="false">Real size</button>
           <button type="button" class="stage-btn" id="hide-toggle" aria-pressed="false">Hide numbers</button>
+          <button type="button" class="stage-btn" id="picture">Save picture</button>
         </div>
         <p class="hint" id="hint">Drag a model to bend it. Drag around it to turn the view.</p>
         <div class="scrub" id="scrub" hidden>
@@ -131,10 +132,24 @@
         <input type="password" id="lock-pin" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" placeholder="PIN" />
         <p id="lock-msg" role="status"></p>
         <div class="sheet-actions">
+          <button type="button" class="btn btn-quiet" id="lock-finger" hidden>Use fingerprint</button>
           <button type="submit" class="btn">Unlock</button>
         </div>
         <button type="button" class="link" id="lock-forgot">Forgot it? Erase everything</button>
       </form>
+    </div>
+
+    <div class="sheet" id="picture-sheet" role="dialog" aria-modal="true" aria-labelledby="picture-title" hidden>
+      <div class="sheet-body">
+        <h2 id="picture-title">Your picture</h2>
+        <img id="picture-img" alt="The comparison as it is on screen" />
+        <p id="picture-help"></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-quiet" id="picture-close">Close</button>
+          <a class="btn" id="picture-download" download="calibre.png" hidden>Download</a>
+          <button type="button" class="btn" id="picture-share" hidden>Share or save</button>
+        </div>
+      </div>
     </div>
 
     <div class="sheet" id="pin-sheet" role="dialog" aria-modal="true" aria-labelledby="pin-title" hidden>

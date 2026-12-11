@@ -19,6 +19,20 @@ interface Label {
   /** Extra shift on screen, in pixels, for stacking labels that share a point. */
   dx: number;
   dy: number;
+  /** Where it last landed on screen, and what it says. */
+  sx: number;
+  sy: number;
+  text: string;
+  kind: LabelKind;
+}
+
+export interface Inks {
+  ink: string;
+  soft: string;
+  surface: string;
+  line: string;
+  you: string;
+  ref: string;
 }
 
 const MAX_SEGMENTS = 1200;
@@ -78,13 +92,15 @@ export class Guides {
     if (!l) {
       const el = document.createElement('span');
       this.host.appendChild(el);
-      l = { el, pos: new THREE.Vector3(), used: false, anchor, dx: 0, dy: 0 };
+      l = { el, pos: new THREE.Vector3(), used: false, anchor, dx: 0, dy: 0, sx: 0, sy: 0, text, kind };
       this.labels.push(l);
     }
     l.pos.copy(pos);
     l.anchor = anchor;
     l.dx = dx;
     l.dy = dy;
+    l.text = text;
+    l.kind = kind;
     const cls = `mark mark-${kind}`;
     if (l.el.className !== cls) l.el.className = cls;
     if (l.el.textContent !== text) l.el.textContent = text;
@@ -111,7 +127,54 @@ export class Guides {
       this.v.copy(l.pos).project(camera);
       const x = (this.v.x * 0.5 + 0.5) * width + l.dx;
       const y = (-this.v.y * 0.5 + 0.5) * height + l.dy;
+      l.sx = x;
+      l.sy = y;
       l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${SHIFT[l.anchor]}`;
+    }
+  }
+
+  /**
+   * Draw the labels onto a picture of the scene, as they sit on screen.
+   * `scale` is picture pixels per screen pixel.
+   */
+  paint(ctx: CanvasRenderingContext2D, scale: number, inks: Inks, mono: string): void {
+    if (!this.visible) return;
+    ctx.textBaseline = 'middle';
+    for (const l of this.labels) {
+      if (!l.used) continue;
+      const x = l.sx * scale;
+      const y = l.sy * scale;
+      if (l.kind === 'tick') {
+        ctx.font = `500 ${10 * scale}px ${mono}`;
+        ctx.fillStyle = inks.soft;
+        ctx.textAlign = 'center';
+        ctx.fillText(l.text, x, y);
+        continue;
+      }
+      // A pill: a dot in the model's colour (none for a plain note), then the text.
+      const dot = l.kind === 'note' ? 0 : 8 * scale;
+      ctx.font = `${l.kind === 'note' ? 500 : 600} ${11.5 * scale}px ${mono}`;
+      const pad = 8 * scale;
+      const gap = dot ? 6 * scale : 0;
+      const w = pad * 2 + dot + gap + ctx.measureText(l.text).width;
+      const h = 22 * scale;
+      const left = l.anchor === 'c' ? x - w / 2 : l.anchor === 'l' ? x - w - 9 * scale : x + 9 * scale;
+      ctx.beginPath();
+      ctx.roundRect(left, y - h / 2, w, h, h / 2);
+      ctx.fillStyle = inks.surface;
+      ctx.fill();
+      ctx.lineWidth = scale;
+      ctx.strokeStyle = inks.line;
+      ctx.stroke();
+      if (dot) {
+        ctx.beginPath();
+        ctx.arc(left + pad + dot / 2, y, dot / 2, 0, Math.PI * 2);
+        ctx.fillStyle = l.kind === 'you' ? inks.you : inks.ref;
+        ctx.fill();
+      }
+      ctx.fillStyle = l.kind === 'note' ? inks.soft : inks.ink;
+      ctx.textAlign = 'left';
+      ctx.fillText(l.text, left + pad + dot + gap, y + scale * 0.5);
     }
   }
 

@@ -10,6 +10,7 @@ import { PROPS } from './scene/props';
 import { Stage } from './scene/stage';
 import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
+import { askFingerprint, canShare, fingerprintAvailable, sharePicture } from './native';
 import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -80,6 +81,40 @@ el.prop.addEventListener('change', () => app.update((s) => (s.prop = el.prop.val
 
 el.hide.addEventListener('change', () => app.update((s) => (s.hideNumbers = el.hide.checked)));
 el.hideToggle.addEventListener('click', () => app.update((s) => (s.hideNumbers = !s.hideNumbers)));
+
+// ── A picture of the comparison, to keep or send ───────────────────────────
+
+const picture = {
+  box: $('picture-sheet'),
+  img: $<HTMLImageElement>('picture-img'),
+  help: $('picture-help'),
+  download: $<HTMLAnchorElement>('picture-download'),
+  share: $<HTMLButtonElement>('picture-share'),
+};
+$('picture').addEventListener('click', () => {
+  if (!stage) return;
+  // With numbers hidden the picture carries none either.
+  const hidden = app.state.hideNumbers;
+  const url = stage.snapshot(hidden ? [] : [...modes[app.state.mode].caption(), 'Calibre'], hidden).toDataURL('image/png');
+  picture.img.src = url;
+  // Inside the Claude viewer a page cannot start a download, so only the picture itself is offered there.
+  const framed = 'claude' in window;
+  picture.share.hidden = !canShare();
+  picture.download.hidden = canShare() || framed;
+  picture.download.href = url;
+  picture.help.textContent = canShare()
+    ? 'Share it, or save it to your photos from the share sheet.'
+    : framed
+      ? 'Press and hold the picture (or right-click it) to save it.'
+      : 'Download it, or press and hold the picture to save it.';
+  picture.box.hidden = false;
+});
+$('picture-close').addEventListener('click', () => (picture.box.hidden = true));
+picture.share.addEventListener('click', async () => {
+  if (!(await sharePicture(picture.img.src, 'calibre.png'))) {
+    picture.help.textContent = 'The share sheet did not open. Press and hold the picture to save it instead.';
+  }
+});
 
 // ── Real size: match a bank card to the screen once, then show the models at their true size ──
 
@@ -188,8 +223,25 @@ async function hashPin(salt: string, pin: string): Promise<string> {
 }
 const validPin = (pin: string) => /^\d{4,8}$/.test(pin);
 
-const lock = { box: $('lock'), pin: $<HTMLInputElement>('lock-pin'), msg: $('lock-msg'), forgot: $('lock-forgot') };
+const lock = {
+  box: $('lock'),
+  pin: $<HTMLInputElement>('lock-pin'),
+  msg: $('lock-msg'),
+  forgot: $('lock-forgot'),
+  finger: $<HTMLButtonElement>('lock-finger'),
+};
 let started = false;
+
+/** On a phone with a fingerprint reader, that opens the lock too; the PIN always still works. */
+async function tryFingerprint(): Promise<void> {
+  if (lock.box.hidden || document.hidden) return;
+  if (await askFingerprint()) unlock();
+}
+lock.finger.addEventListener('click', () => void tryFingerprint());
+void fingerprintAvailable().then((yes) => {
+  lock.finger.hidden = !yes;
+  if (yes) void tryFingerprint();
+});
 
 /** Cover the app until the PIN is entered. Nothing is drawn underneath before the first unlock. */
 function showLock(): void {
@@ -200,6 +252,7 @@ function showLock(): void {
   lock.forgot.textContent = 'Forgot it? Erase everything';
   delete lock.forgot.dataset.armed;
   lock.pin.focus();
+  if (!lock.finger.hidden) void tryFingerprint();
 }
 
 function unlock(): void {
@@ -238,6 +291,8 @@ lock.forgot.addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && app.state.lock && started) showLock();
+  // Coming back to a locked app: offer the fingerprint straight away.
+  else if (!document.hidden && !lock.box.hidden && !lock.finger.hidden) void tryFingerprint();
 });
 
 // Setting, changing and removing the PIN share one small form.

@@ -27,6 +27,8 @@ export interface Mode {
   hint(): string;
   /** Legend text for the reference model. */
   referenceLabel(): string;
+  /** A line or two saying what a picture of the comparison shows. */
+  caption(): string[];
   /** Build the cards once. */
   mount(panel: HTMLElement): void;
   /** Refresh the cards and the models from the state. */
