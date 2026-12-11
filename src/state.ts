@@ -2,6 +2,7 @@ import { DEFAULT_BUST_STUDY, BUST_STUDIES } from './data/bust';
 import { DEFAULT_STUDY, STUDIES, type Firmness } from './data/studies';
 import type { Unit } from './lib/units';
 import { BUST_VIEWS, type BustView } from './scene/bust';
+import { PROPS } from './scene/props';
 import { VIEWS, type ViewId } from './scene/layouts';
 import type { PairShape } from './scene/pair';
 import type { BustForm, BustSize } from './scene/torso-shape';
@@ -47,6 +48,12 @@ export interface AppState {
   unit: Unit;
   tone: string;
   guides: boolean;
+  /** An everyday object shown beside the models for scale, by id. */
+  prop: string | null;
+  /** Screen pixels per centimetre, once the person has matched a bank card to the screen. */
+  pxPerCm: number | null;
+  /** Whether the models are being shown at real size. Never saved: the app always opens fitted. */
+  trueSize: boolean;
   penis: PenisState;
   bust: BustState;
 }
@@ -78,6 +85,9 @@ export function defaults(): AppState {
     unit: 'cm',
     tone: TONES[2],
     guides: true,
+    prop: null,
+    pxPerCm: null,
+    trueSize: false,
     penis: {
       firmness: 'erect',
       sizes: {
@@ -143,6 +153,8 @@ export function load(): AppState {
       if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
       if (TONES.includes(o.tone as string)) s.tone = o.tone!;
       if (typeof o.guides === 'boolean') s.guides = o.guides;
+      if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
+      if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
 
       const p = (o.penis ?? {}) as Partial<PenisState>;
       if (FIRMNESS.includes(p.firmness as Firmness)) s.penis.firmness = p.firmness!;
@@ -192,7 +204,7 @@ export function load(): AppState {
 
 export function save(state: AppState): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(KEY, JSON.stringify({ ...state, trueSize: false }));
   } catch {
     // Nothing to do: the page works without storage.
   }

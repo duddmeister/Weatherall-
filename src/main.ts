@@ -6,6 +6,7 @@ import './styles.css';
 import { BustMode } from './modes/bust';
 import type { App, Mode } from './modes/mode';
 import { PenisMode } from './modes/penis';
+import { PROPS } from './scene/props';
 import { Stage } from './scene/stage';
 import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
@@ -23,6 +24,9 @@ const el = {
   scroller: $('panel'),
   tones: $('tones'),
   guides: $<HTMLInputElement>('guides'),
+  prop: $<HTMLSelectElement>('prop'),
+  trueToggle: $<HTMLButtonElement>('true-toggle'),
+  trueState: $('true-state'),
   sources: $('sources'),
   smallPrint: $('small-print'),
   reset: $('reset'),
@@ -67,6 +71,46 @@ pick(el.unit, (v) => app.update((s) => (s.unit = v as AppState['unit'])));
 pick(el.views, (v) => modes[app.state.mode].setView(v));
 pick(el.tones, (v) => app.update((s) => (s.tone = v)));
 el.guides.addEventListener('change', () => app.update((s) => (s.guides = el.guides.checked)));
+
+el.prop.innerHTML =
+  '<option value="">None</option>' + PROPS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
+el.prop.addEventListener('change', () => app.update((s) => (s.prop = el.prop.value || null)));
+
+// ── Real size: match a bank card to the screen once, then show the models at their true size ──
+
+const CARD = { width: 5.398, height: 8.56 };
+const sheet = {
+  box: $('calibrate'),
+  outline: $('card-outline'),
+  range: $<HTMLInputElement>('calibrate-range'),
+};
+const sizeOutline = () => {
+  const px = Number(sheet.range.value);
+  sheet.outline.style.width = `${(CARD.width * px).toFixed(1)}px`;
+  sheet.outline.style.height = `${(CARD.height * px).toFixed(1)}px`;
+};
+const openCalibrate = () => {
+  // A first guess: phones report about 63 CSS pixels to the centimetre, desktop screens about 38.
+  sheet.range.value = String(app.state.pxPerCm ?? (matchMedia('(pointer: coarse)').matches ? 63 : 37.8));
+  sizeOutline();
+  sheet.box.hidden = false;
+  sheet.range.focus();
+};
+sheet.range.addEventListener('input', sizeOutline);
+$('calibrate-cancel').addEventListener('click', () => (sheet.box.hidden = true));
+$('calibrate-done').addEventListener('click', () => {
+  sheet.box.hidden = true;
+  app.update((s) => {
+    s.pxPerCm = Number(sheet.range.value);
+    s.trueSize = true;
+  });
+});
+$('calibrate-open').addEventListener('click', openCalibrate);
+el.trueToggle.addEventListener('click', () => {
+  if (app.state.trueSize) app.update((s) => (s.trueSize = false));
+  else if (app.state.pxPerCm) app.update((s) => (s.trueSize = true));
+  else openCalibrate();
+});
 el.reset.addEventListener('click', () => {
   clear();
   const mode = app.state.mode;
@@ -98,7 +142,14 @@ function render(): void {
   mark(el.tones, s.tone);
   mark(el.views, mode.view());
   el.guides.checked = s.guides;
-  el.hint.textContent = mode.hint();
+  el.prop.value = s.prop ?? '';
+  const real = s.trueSize && s.pxPerCm !== null;
+  $('app').classList.toggle('is-true', real);
+  el.trueToggle.setAttribute('aria-pressed', String(real));
+  el.trueToggle.textContent = real ? 'Leave real size' : 'Real size';
+  el.trueState.textContent = s.pxPerCm ? 'calibrated' : 'not calibrated yet';
+  $('calibrate-open').textContent = s.pxPerCm ? 'Recalibrate' : 'Calibrate';
+  el.hint.textContent = real ? 'Shown at real size. Drag to move around.' : mode.hint();
   const versus = mode.referenceLabel();
   el.legend.innerHTML =
     `<span><i class="sw sw-you"></i>You</span>` + (versus ? `<span><i class="sw sw-ref"></i>${versus}</span>` : '');
@@ -107,6 +158,8 @@ function render(): void {
   $('scrub').hidden = true;
   mode.render();
   stage?.setGuides(s.guides);
+  stage?.setProp(s.prop, s.unit);
+  stage?.setTrueScale(real ? s.pxPerCm : null);
 }
 
 render();

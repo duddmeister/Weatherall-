@@ -200,7 +200,13 @@ export class BustExhibit implements Exhibit {
       place(0, -x, 0);
       place(1, x, 0);
       if (d.view === 'front') {
-        this.layout = { ...common, box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: H + 1 }, azimuth: 0.12, polar: 1.45 };
+        this.layout = {
+          ...common,
+          box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: H + 1 },
+          focus: [-x, H / 2],
+          azimuth: 0.12,
+          polar: 1.45,
+        };
         this.marks = (g, unit) => {
           chips(g, unit, 0, new THREE.Vector3(-x, top(0), 0));
           chips(g, unit, 1, new THREE.Vector3(x, top(1), 0));
@@ -228,7 +234,13 @@ export class BustExhibit implements Exhibit {
       const c1 = c0 + a.front + g0 + right[0];
       place(0, c0, Math.PI / 2);
       place(1, c1, facing ? -Math.PI / 2 : Math.PI / 2);
-      this.layout = { ...common, box: { cx: 0, cy: H / 2, w: total + 2, h: H + 1 }, azimuth: 0.1, polar: 1.47 };
+      this.layout = {
+        ...common,
+        box: { cx: 0, cy: H / 2, w: total + 2, h: H + 1 },
+        focus: [c0, H / 2],
+        azimuth: 0.1,
+        polar: 1.47,
+      };
       this.marks = (g, unit) => {
         chips(g, unit, 0, new THREE.Vector3(c0 + (a.front - a.back) / 2, top(0), 0));
         chips(g, unit, 1, new THREE.Vector3(c1 + ((facing ? -1 : 1) * (b.front - b.back)) / 2, top(1), 0));

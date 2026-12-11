@@ -54,6 +54,8 @@ export interface Layout {
   rail?: number;
   /** Height at which an object put beside the models for scale should stand. */
   floor?: number;
+  /** The middle of the person's own model, for a real-size view that cannot show everything. */
+  focus?: [number, number];
   draw(g: Guides, unit: Unit): void;
 }
 
@@ -98,6 +100,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): 
       collide: !over,
       stand: 0,
       rail: y0 + MOUNT + 0.22,
+      focus: [-s, y0 - a.length / 2],
       draw(g, unit) {
         if (over) {
           g.ruler(v(maxR + 1.9, y0), down, v(1, 0), rulerLength, unit);
@@ -134,6 +137,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): 
       collide: true,
       stand: lift,
       floor: y0,
+      focus: [-s, y0 + a.length / 2],
       draw(g, unit) {
         g.ruler(v(0, y0), up, cross, rulerLength, unit);
         g.dimension(v(-s, y0), v(-s, y0 + a.length), v(-(a.reach + 0.65), 0), len(a.length, unit), 'you', 'l');
@@ -163,6 +167,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): 
       ghost: false,
       collide: true,
       stand: 0,
+      focus: [x0 + a.length / 2, ya],
       draw(g, unit) {
         g.ruler(v(x0, 0.95), dir, v(0, -1), rulerLength, unit);
         g.dimension(v(x0, ya), v(x0 + a.length, ya), v(0, a.reach + 0.9), len(a.length, unit), 'you');
@@ -190,6 +195,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): 
       ghost: false,
       collide: true,
       stand: 0,
+      focus: [-a.length / 2, y],
       draw(g, unit) {
         g.ruler(
           v(0, 0.95),
@@ -225,6 +231,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): 
       collide: false,
       stand: lift,
       floor: y0,
+      focus: [0, y0 + a.length / 2],
       draw(g, unit) {
         g.ruler(v(maxR + 1.9, y0), dir, v(1, 0), rulerLength, unit);
         g.dimension(base, v(0, y0 + a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.7);

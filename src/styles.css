@@ -612,6 +612,108 @@ h2 {
   font-weight: 600;
 }
 
+/* Real size */
+
+.stage-btn {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(6px);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stage-btn[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+.legend {
+  padding-right: 96px;
+}
+
+#app.is-true {
+  grid-template: 'bar' auto 'stage' minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+#app.is-true .panel {
+  display: none;
+}
+
+.mark-note {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font: 500 11px/1.2 var(--font-body);
+}
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  overflow: auto;
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(100%, 460px);
+  text-align: center;
+}
+
+.sheet-body p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  max-width: 44ch;
+}
+
+.sheet-body h2 {
+  font-size: 13px;
+}
+
+.card-outline {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--you);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--you) 10%, transparent);
+  color: var(--ink-2);
+  font: 500 11px var(--font-mono);
+  max-width: none;
+  flex: none;
+}
+
+.sheet input[type='range'] {
+  width: 100%;
+  accent-color: var(--you);
+}
+
+.sheet-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.look-row select {
+  width: auto;
+  max-width: 60%;
+  padding: 7px 10px;
+}
+
 /* Plain sliders, for shape */
 
 .slides {
