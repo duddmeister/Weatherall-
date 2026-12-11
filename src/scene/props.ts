@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { t } from '../i18n';
 
 /**
  * Everyday objects to stand beside the models for scale. Sizes are the
@@ -13,12 +14,12 @@ export interface Prop {
 }
 
 export const PROPS: Prop[] = [
-  { id: 'battery', label: 'AA battery', height: 5.05, width: 1.45 },
-  { id: 'ball', label: 'Tennis ball', height: 6.7, width: 6.7 },
-  { id: 'card', label: 'Bank card', height: 8.56, width: 5.4 },
-  { id: 'can', label: 'Drinks can, 330 ml', height: 11.5, width: 6.6 },
-  { id: 'phone', label: 'Phone, 6.1 in screen', height: 14.7, width: 7.15 },
-  { id: 'bottle', label: 'Wine bottle', height: 30, width: 7.5 },
+  { id: 'battery', label: t('AA battery'), height: 5.05, width: 1.45 },
+  { id: 'ball', label: t('Tennis ball'), height: 6.7, width: 6.7 },
+  { id: 'card', label: t('Bank card'), height: 8.56, width: 5.4 },
+  { id: 'can', label: t('Drinks can, 330 ml'), height: 11.5, width: 6.6 },
+  { id: 'phone', label: t('Phone, 6.1 in screen'), height: 14.7, width: 7.15 },
+  { id: 'bottle', label: t('Wine bottle'), height: 30, width: 7.5 },
 ];
 
 export const propById = (id: string | null): Prop | null => PROPS.find((p) => p.id === id) ?? null;

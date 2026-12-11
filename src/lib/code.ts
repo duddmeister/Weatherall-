@@ -1,4 +1,5 @@
 import { parseState, readSaved, type AppState, type Saved } from '../state';
+import { t } from '../i18n';
 
 /**
  * Codes that carry measurements from one phone to another with nothing in
@@ -76,15 +77,15 @@ const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(
 /** Read a code back. Throws a `CodeError` that says what is wrong with it. */
 export function decode(text: string): Decoded {
   const parts = text.replace(/\s+/g, '').split('.');
-  if (parts[0] !== PREFIX) throw new CodeError('That is not a Calibre code. They start with CALIBRE1.');
+  if (parts[0] !== PREFIX) throw new CodeError(t('That is not a Calibre code. They start with CALIBRE1.'));
   if (parts.length !== 3 || !parts[1] || check(parts[1]) !== parts[2]) {
-    throw new CodeError('The code is incomplete or has been changed. Copy all of it and try again.');
+    throw new CodeError(t('The code is incomplete or has been changed. Copy all of it and try again.'));
   }
   let o: Record<string, unknown>;
   try {
     o = JSON.parse(fromBase64Url(parts[1])) as Record<string, unknown>;
   } catch {
-    throw new CodeError('The code could not be read. Copy all of it and try again.');
+    throw new CodeError(t('The code could not be read. Copy all of it and try again.'));
   }
 
   if (o.k === 'a') {
@@ -95,7 +96,7 @@ export function decode(text: string): Decoded {
   if (o.k === 's') {
     const s = Array.isArray(o.s) ? (o.s as number[]) : [];
     const at = typeof o.t === 'number' ? o.t * 1000 : Date.now();
-    const base = { id: newId(), name: typeof o.n === 'string' ? o.n : 'Shared', at };
+    const base = { id: newId(), name: typeof o.n === 'string' ? o.n : t('Shared'), at };
     const pair = (i: number) => ({ length: s[i], girth: s[i + 1] });
     const h = Array.isArray(o.h) ? (o.h as number[]) : [];
     const f = Array.isArray(o.f) ? (o.f as number[]) : [];
@@ -109,5 +110,5 @@ export function decode(text: string): Decoded {
     // A set whose numbers were missing comes back as the examples: refuse it instead.
     if (saved && s.length >= 2 && s.every((v) => typeof v === 'number' && Number.isFinite(v))) return { kind: 'set', saved };
   }
-  throw new CodeError('The code does not hold anything this version of the app understands.');
+  throw new CodeError(t('The code does not hold anything this version of the app understands.'));
 }

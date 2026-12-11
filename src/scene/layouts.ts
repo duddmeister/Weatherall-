@@ -3,18 +3,19 @@ import type { Guides } from './guides';
 import { CANAL } from '../data/vagina';
 import { sight } from '../lib/sight';
 import { len, type Unit } from '../lib/units';
+import { t } from '../i18n';
 
 export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth' | 'rise' | 'inside' | 'own';
 
 export const VIEWS: { id: ViewId; label: string }[] = [
-  { id: 'side', label: 'Side by side' },
-  { id: 'stack', label: 'Stacked' },
-  { id: 'tips', label: 'Tip to tip' },
-  { id: 'overlay', label: 'Overlay' },
-  { id: 'girth', label: 'Cross-section' },
-  { id: 'rise', label: 'Flaccid to erect' },
-  { id: 'inside', label: 'Inside view' },
-  { id: 'own', label: 'Your own view' },
+  { id: 'side', label: t('Side by side') },
+  { id: 'stack', label: t('Stacked') },
+  { id: 'tips', label: t('Tip to tip') },
+  { id: 'overlay', label: t('Overlay') },
+  { id: 'girth', label: t('Cross-section') },
+  { id: 'rise', label: t('Flaccid to erect') },
+  { id: 'inside', label: t('Inside view') },
+  { id: 'own', label: t('Your own view') },
 ];
 
 /** What a layout needs to know about one model. */
@@ -242,9 +243,9 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
         for (const x of [0, cervix, depth]) g.line(v(x, 1.55), v(x, marks));
         // Each name sits over its own line. The middle one goes a row higher, so the three never
         // run into each other on a narrow screen.
-        g.label(v(0, marks), 'entrance', 'note', 'c', 0, -13);
-        g.label(v(cervix, marks), `cervix ${len(cervix, unit)}`, 'note', 'c', 0, -37);
-        g.label(v(depth, marks), `deepest point ${len(depth, unit)}`, 'note', 'c', 0, -13);
+        g.label(v(0, marks), t('entrance'), 'note', 'c', 0, -13);
+        g.label(v(cervix, marks), t`cervix ${len(cervix, unit)}`, 'note', 'c', 0, -37);
+        g.label(v(depth, marks), t`deepest point ${len(depth, unit)}`, 'note', 'c', 0, -13);
         g.dimension(v(-gapA, y), v(a.length - gapA, y), v(0, -(r + 0.3)), len(a.length, unit), 'you', 'c', 0.3);
         g.dimension(v(-gapB, y), v(b.length - gapB, y), v(0, -(r + 1.15)), len(b.length, unit), 'ref', 'c', 0.72);
       },
@@ -335,10 +336,10 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
     draw(g, unit) {
       const wa = a.below + a.above;
       const wb = b.below + b.above;
-      g.dimension(v(-s - a.half, wa), v(-s + a.half, wa), v(0, 0.8), `${len(a.half * 2, unit)} wide`, 'you');
-      g.dimension(v(s - b.half, wb), v(s + b.half, wb), v(0, 0.8), `${len(b.half * 2, unit)} wide`, 'ref');
-      g.label(v(-s, top + 2.2), `${len(a.girth, unit)} around`, 'you');
-      g.label(v(s, top + 2.2), `${len(b.girth, unit)} around`, 'ref');
+      g.dimension(v(-s - a.half, wa), v(-s + a.half, wa), v(0, 0.8), t`${len(a.half * 2, unit)} wide`, 'you');
+      g.dimension(v(s - b.half, wb), v(s + b.half, wb), v(0, 0.8), t`${len(b.half * 2, unit)} wide`, 'ref');
+      g.label(v(-s, top + 2.2), t`${len(a.girth, unit)} around`, 'you');
+      g.label(v(s, top + 2.2), t`${len(b.girth, unit)} around`, 'ref');
     },
   };
 }
@@ -451,15 +452,15 @@ function ownLayout(a: Size, angle: number): Layout {
     stand: 0,
     focus: [X, cy],
     draw(g, unit) {
-      g.label(v(-X, top), 'looking down', 'note', 'c', 0, -13);
-      g.label(v(X, top), 'from the side', 'note', 'c', 0, -13);
+      g.label(v(-X, top), t('looking down'), 'note', 'c', 0, -13);
+      g.label(v(X, top), t('from the side'), 'note', 'c', 0, -13);
       // Each length is marked against its model and written underneath it, where there is room on any screen.
       g.bracket(v(-X, cy - shows), v(-X, cy + shows), v(-(a.reach + 1.1), 0));
-      g.label(v(-X, foot), `looks ${len(seen.looks, unit)}`, 'you');
+      g.label(v(-X, foot), t`looks ${len(seen.looks, unit)}`, 'you');
       // The real length runs along the shaft, on the side away from the scrotum.
       const off = v(-Math.sin(rad), Math.cos(rad)).multiplyScalar(a.reach + 0.9);
       g.bracket(sideBase, sideBase.clone().addScaledVector(dir, L), off);
-      g.label(v(X, foot), `is ${len(L, unit)}`, 'you');
+      g.label(v(X, foot), t`is ${len(L, unit)}`, 'you');
     },
   };
 }

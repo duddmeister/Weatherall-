@@ -20,6 +20,7 @@ import {
   differenceRows,
   escapeHtml,
   historyOf,
+  share,
   mark,
   newId,
   pick,
@@ -34,6 +35,7 @@ import { ART } from '../ui/art';
 import { openGuide, type GuideStep } from '../ui/guide';
 import { openCodeIn, shareSaved } from '../ui/codes';
 import type { App, Mode, Source } from './mode';
+import { t, translateDom } from '../i18n';
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
 function settle(size: BustSize, changed: keyof BustSize): BustSize {
@@ -45,7 +47,7 @@ function settle(size: BustSize, changed: keyof BustSize): BustSize {
 
 export class BustMode implements Mode {
   readonly id = 'bust';
-  readonly label = 'Breasts';
+  readonly label = t('Breasts');
   readonly views = BUST_VIEWS;
   readonly exhibit: BustExhibit | null;
 
@@ -74,21 +76,21 @@ export class BustMode implements Mode {
   }
 
   hint(): string {
-    return 'Drag a breast to move it. Drag around to turn the view.';
+    return t('Drag a breast to move it. Drag around to turn the view.');
   }
 
   referenceLabel(): string {
-    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : 'Custom size';
-    return `${resolveBust(this.s.study).study.label} average`;
+    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : t('Custom size');
+    return t`${resolveBust(this.s.study).study.label} average`;
   }
 
   caption(): string[] {
     const s = this.s;
     const u = this.app.state.unit;
     const ref = resolveBust(s.study);
-    const say = (m: BustSize) => `${len(m.under, u)} under-bust, ${len(m.bust, u)} bust`;
-    const versus = s.compare === 'custom' ? (s.customLabel ?? 'Custom size') : `${ref.study.label} average`;
-    return [`You: ${say(s.size)}`, `${versus}: ${say(this.target(ref))}`];
+    const say = (m: BustSize) => t`${len(m.under, u)} under-bust, ${len(m.bust, u)} bust`;
+    const versus = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
+    return [t`You: ${say(s.size)}`, `${versus}: ${say(this.target(ref))}`];
   }
 
   private target(ref: BustReference): BustSize {
@@ -269,7 +271,7 @@ export class BustMode implements Mode {
         step: 1,
         left: 'right larger',
         right: 'left larger',
-        say: (v) => (v === 0 ? 'the same' : `${v > 0 ? 'left' : 'right'} ${Math.abs(v)}% larger`),
+        say: (v) => (v === 0 ? t('the same') : v > 0 ? t`left ${Math.abs(v)}% larger` : t`right ${Math.abs(v)}% larger`),
         onInput: setForm('skew'),
       }),
       spread: new Slide({
@@ -280,7 +282,7 @@ export class BustMode implements Mode {
         step: 0.1,
         left: 'closer together',
         right: 'wider apart',
-        say: (v) => (v === 0 ? 'average' : v > 0 ? 'wider apart' : 'closer together'),
+        say: (v) => (v === 0 ? t('average') : v > 0 ? t('wider apart') : t('closer together')),
         onInput: setForm('spread'),
       }),
       whatIf: new Slide({
@@ -291,7 +293,7 @@ export class BustMode implements Mode {
         step: 25,
         left: 'remove',
         right: 'add',
-        say: (v) => (v === 0 ? 'no change' : `${v > 0 ? '+' : '−'}${Math.abs(v)} mL`),
+        say: (v) => (v === 0 ? t('no change') : `${v > 0 ? '+' : '−'}${Math.abs(v)} mL`),
         onInput: (v) => this.app.update((s) => (s.bust.whatIf = v)),
       }),
     };
@@ -303,7 +305,7 @@ export class BustMode implements Mode {
         const by = s.bust.whatIf;
         if (by === 0) return;
         s.bust.custom = { ...this.whatIf() };
-        s.bust.customLabel = `What if ${by > 0 ? '+' : '−'}${Math.abs(by)} mL`;
+        s.bust.customLabel = t`What if ${`${by > 0 ? '+' : '−'}${Math.abs(by)}`} mL`;
         s.bust.compare = 'custom';
       }),
     );
@@ -344,6 +346,9 @@ export class BustMode implements Mode {
       band.addEventListener('change', apply);
       cup.addEventListener('change', apply);
     }
+
+    // The cards are written in English: put them into the language in use, before anything is drawn into them.
+    translateDom(panel);
   }
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -384,7 +389,7 @@ export class BustMode implements Mode {
     show('mine', mine);
     show('custom', braSize(s.custom.under, s.custom.bust));
     const sizes = (b: typeof mine) => `UK ${b.uk}, US ${b.us}, EU ${b.eu}`;
-    this.q('[data-nearest]').textContent = `Nearest sizes for you: ${sizes(mine)}. For the comparison: ${sizes(theirs)}. Labels vary by brand.`;
+    this.q('[data-nearest]').textContent = t`Nearest sizes for you: ${sizes(mine)}. For the comparison: ${sizes(theirs)}. Labels vary by brand.`;
 
     this.q('[data-study]').innerHTML = BUST_STUDIES.map(
       (st) => `<option value="${st.id}"${st.id === ref.study.id ? ' selected' : ''}>${st.label} · ${st.region}</option>`,
@@ -394,8 +399,8 @@ export class BustMode implements Mode {
       methodClass: ref.study.method,
       population: ref.study.population,
       figures: [
-        { label: 'Average under-bust', value: len(ref.under.mean, u), n: ref.under.n },
-        { label: 'Average bust', value: len(ref.bust.mean, u), n: ref.bust.n },
+        { label: t('Average under-bust'), value: len(ref.under.mean, u), n: ref.under.n },
+        { label: t('Average bust'), value: len(ref.bust.mean, u), n: ref.bust.n },
       ],
       notes: [ref.under.note, ref.bust.note, ref.study.caveat],
     });
@@ -407,21 +412,22 @@ export class BustMode implements Mode {
     sides.hidden = s.form.skew === 0;
     if (s.form.skew !== 0) {
       const [left, right] = sideVolumes(myShape);
-      sides.textContent = `Your left is about ${vol(left, u)} and your right about ${vol(right, u)}; the bar shows the average of the two.`;
+      sides.textContent = t`Your left is about ${vol(left, u)} and your right about ${vol(right, u)}; the bar shows the average of the two.`;
     }
     const myGap = me.bust - me.under;
     const refGap = target.bust - target.under;
     const pct = (a: number, b: number) => (b > 0 ? signedPct(percentDiff(a, b)) : '');
     this.q('[data-cmp]').innerHTML = differenceRows([
-      { name: 'Under-bust', mine: me.under, theirs: target.under, show: (v) => len(v, u), delta: signedLen(me.under - target.under, u), pct: pct(me.under, target.under) },
-      { name: 'Bust', mine: me.bust, theirs: target.bust, show: (v) => len(v, u), delta: signedLen(me.bust - target.bust, u), pct: pct(me.bust, target.bust) },
-      { name: 'Bust over under-bust', mine: myGap, theirs: refGap, show: (v) => len(v, u), delta: signedLen(myGap - refGap, u), pct: pct(myGap, refGap) },
-      { name: 'Volume, one breast', mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: pct(myVol, refVol) },
+      { name: t('Under-bust'), mine: me.under, theirs: target.under, show: (v) => len(v, u), delta: signedLen(me.under - target.under, u), pct: pct(me.under, target.under) },
+      { name: t('Bust'), mine: me.bust, theirs: target.bust, show: (v) => len(v, u), delta: signedLen(me.bust - target.bust, u), pct: pct(me.bust, target.bust) },
+      { name: t('Bust over under-bust'), mine: myGap, theirs: refGap, show: (v) => len(v, u), delta: signedLen(myGap - refGap, u), pct: pct(myGap, refGap) },
+      { name: t('Volume, one breast'), mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: pct(myVol, refVol) },
     ]);
 
     this.q('[data-fit-size]').textContent = `UK ${mine.uk}`;
     const sisters = sisterSizes(mine);
-    this.q('[data-fit-sisters]').textContent = sisters.length ? `sister sizes ${sisters.join(' and ')}` : '';
+    this.q('[data-fit-sisters]').textContent =
+      sisters.length === 2 ? t`sister sizes ${sisters[0]} and ${sisters[1]}` : sisters.length === 1 ? t`sister size ${sisters[0]}` : '';
     const wornBox = this.q('[data-worn]');
     const wornBand = wornBox.querySelector<HTMLSelectElement>('[data-band]')!;
     const wornCup = wornBox.querySelector<HTMLSelectElement>('[data-cup]')!;
@@ -432,7 +438,7 @@ export class BustMode implements Mode {
     }
     this.q('[data-fit-advice]').textContent = s.worn
       ? fitAdvice(mine, s.worn)
-      : 'Pick the size you wear to check it against your measurements.';
+      : t('Pick the size you wear to check it against your measurements.');
 
     const kept = this.app.state.saved.filter((e) => e.mode === 'bust' && e.bust);
     const over = historyOf(kept);
@@ -443,14 +449,14 @@ export class BustMode implements Mode {
           id: e.id,
           name: e.name,
           at: e.at,
-          summary: `${len(e.bust!.size.under, u)} under, ${len(e.bust!.size.bust, u)} bust`,
+          summary: t`${len(e.bust!.size.under, u)} under, ${len(e.bust!.size.bust, u)} bust`,
         })),
       over && {
         name: over[0].name,
         times: over.map((e) => e.at),
         tracks: [
-          { label: 'Bust', slot: 1, values: over.map((e) => e.bust!.size.bust) },
-          { label: 'Under-bust', slot: 2, values: over.map((e) => e.bust!.size.under) },
+          { label: t('Bust'), slot: 1, values: over.map((e) => e.bust!.size.bust) },
+          { label: t('Under-bust'), slot: 2, values: over.map((e) => e.bust!.size.under) },
         ],
       },
       u,
@@ -459,8 +465,8 @@ export class BustMode implements Mode {
     renderPercentiles(
       this.q('[data-pct]'),
       [
-        { name: 'Under-bust', more: 'Larger', people: 'women', value: me.under, mean: ref.under.mean, sd: ref.under.sd, note: ref.under.note },
-        { name: 'Bust', more: 'Larger', people: 'women', value: me.bust, mean: ref.bust.mean, sd: ref.bust.sd, note: ref.bust.note },
+        { name: t('Under-bust'), line: (w) => t`Larger than ${w} in 100 women in this sample.`, value: me.under, mean: ref.under.mean, sd: ref.under.sd, note: ref.under.note },
+        { name: t('Bust'), line: (w) => t`Larger than ${w} in 100 women in this sample.`, value: me.bust, mean: ref.bust.mean, sd: ref.bust.sd, note: ref.bust.note },
       ],
       u,
     );
@@ -468,17 +474,17 @@ export class BustMode implements Mode {
       // Only one sample had its volumes measured, so this line always refers to it, whichever study is picked.
       const v = VOLUME_SAMPLE.volume;
       const p = logNormalPercentile(myVol, v.mean, v.sd);
-      const where = p > 99 ? 'more than 99' : p < 1 ? 'fewer than 1' : `about ${Math.min(99, Math.max(1, Math.round(p)))}`;
+      const where = share(p);
       this.q('[data-pct]').insertAdjacentHTML(
         'beforeend',
         `<div class="pct">
           <div class="pct-head">
-            <span class="pct-name">Volume</span>
+            <span class="pct-name">${t('Volume')}</span>
             <span class="pct-value">${percentileLabel(p)}</span>
-            <span class="pct-unit">percentile <b class="tag">estimate</b></span>
+            <span class="pct-unit">${t('percentile')} <b class="tag">${t('estimate')}</b></span>
           </div>
-          <p class="pct-line">Fuller than ${where} in 100 of the ${v.n} soldiers scanned for ${VOLUME_SAMPLE.label}, who averaged ${vol(v.mean, u)} a breast (from ${vol(v.min, u)} to ${vol(v.max, u)}).</p>
-          <p class="fine">Rougher than the two above: your volume is the model's estimate, theirs were measured from 3D scans in a sports bra. Volumes are lopsided, with a few women far above the average, so this uses a skewed (log-normal) curve fitted to the study's average and spread.</p>
+          <p class="pct-line">${t`Fuller than ${where} in 100 of the ${v.n} soldiers scanned for ${VOLUME_SAMPLE.label}, who averaged ${vol(v.mean, u)} a breast (from ${vol(v.min, u)} to ${vol(v.max, u)}).`}</p>
+          <p class="fine">${t("Rougher than the two above: your volume is the model's estimate, theirs were measured from 3D scans in a sports bra. Volumes are lopsided, with a few women far above the average, so this uses a skewed (log-normal) curve fitted to the study's average and spread.")}</p>
         </div>`,
       );
     }
@@ -508,26 +514,26 @@ export class BustMode implements Mode {
     });
     return [
       {
-        title: 'Before you start',
+        title: t('Before you start'),
         art: ART.bust('both'),
-        text: 'Stand straight in front of a mirror, without a bra or in an unpadded one. Use a soft tape and keep it level all the way round: the mirror shows whether it dips at the back.',
+        text: t('Stand straight in front of a mirror, without a bra or in an unpadded one. Use a soft tape and keep it level all the way round: the mirror shows whether it dips at the back.'),
       },
       {
-        title: 'Under-bust',
+        title: t('Under-bust'),
         art: ART.bust('under'),
-        text: 'Around the ribcage, directly under the breasts. Breathe out and pull the tape snug: it should not slide, and a finger should still just fit under it.',
-        field: field('under', 'Under-bust'),
+        text: t('Around the ribcage, directly under the breasts. Breathe out and pull the tape snug: it should not slide, and a finger should still just fit under it.'),
+        field: field('under', t('Under-bust')),
       },
       {
-        title: 'Bust',
+        title: t('Bust'),
         art: ART.bust('bust'),
-        text: 'Around the fullest part, usually at the nipples. Keep the tape level and only just touching. Do not pull it tight: that squashes the very thing you are measuring.',
-        field: field('bust', 'Bust'),
+        text: t('Around the fullest part, usually at the nipples. Keep the tape level and only just touching. Do not pull it tight: that squashes the very thing you are measuring.'),
+        field: field('bust', t('Bust')),
       },
       {
-        title: 'Do it again another day',
+        title: t('Do it again another day'),
         art: ART.bust('both'),
-        text: 'Breasts change through the month and with weight. Measure on two or three different days and use the average.',
+        text: t('Breasts change through the month and with weight. Measure on two or three different days and use the average.'),
       },
     ];
   }
@@ -555,19 +561,20 @@ export class BustMode implements Mode {
     const sizeNow = braSize(s.size.under, s.size.bust).uk;
     const sizeThen = braSize(then.under, then.bust).uk;
     const fig = (name: string, value: string, from: string) =>
-      `<div><dt>${name}</dt><dd>${value}<small>${by === 0 ? '' : ` from ${from}`}</small></dd></div>`;
+      `<div><dt>${name}</dt><dd>${value}<small>${by === 0 ? '' : ` ${t`from ${from}`}`}</small></dd></div>`;
     this.q('[data-if]').innerHTML =
-      fig('Bust', len(then.bust, u), len(s.size.bust, u)) +
-      fig('Size', `UK ${sizeThen}`, sizeNow) +
-      fig('Stands out', len(after.projection, u), len(before.projection, u));
+      fig(t('Bust'), len(then.bust, u), len(s.size.bust, u)) +
+      fig(t('Size'), `UK ${sizeThen}`, sizeNow) +
+      fig(t('Stands out'), len(after.projection, u), len(before.projection, u));
     const gone = by < 0 && breastVolume(after) < 5;
     this.q('[data-if-line]').textContent =
       by === 0
-        ? 'Move the slider to see what a different volume would do to your measurements and your size.'
+        ? t('Move the slider to see what a different volume would do to your measurements and your size.')
         : gone
-          ? `Taking ${Math.abs(by)} mL from each side is more than the model holds there: it leaves a flat chest, ${len(then.bust, u)} around.`
-          : `${by > 0 ? 'Adding' : 'Taking away'} ${Math.abs(by)} mL a side would take your bust from ${len(s.size.bust, u)} to about ${len(then.bust, u)}, ` +
-            `and your size from UK ${sizeNow} to about UK ${sizeThen}. Each breast would hold about ${vol(breastVolume(after), u)}.`;
+          ? t`Taking ${Math.abs(by)} mL from each side is more than the model holds there: it leaves a flat chest, ${len(then.bust, u)} around.`
+          : by > 0
+            ? t`Adding ${Math.abs(by)} mL a side would take your bust from ${len(s.size.bust, u)} to about ${len(then.bust, u)}, and your size from UK ${sizeNow} to about UK ${sizeThen}. Each breast would hold about ${vol(breastVolume(after), u)}.`
+            : t`Taking away ${Math.abs(by)} mL a side would take your bust from ${len(s.size.bust, u)} to about ${len(then.bust, u)}, and your size from UK ${sizeNow} to about UK ${sizeThen}. Each breast would hold about ${vol(breastVolume(after), u)}.`;
     this.q<HTMLButtonElement>('[data-if-show]').disabled = by === 0;
   }
 
@@ -576,6 +583,6 @@ export class BustMode implements Mode {
   }
 
   smallPrint(): string {
-    return 'All three sets of averages come from adult women serving in an army, who are younger and leaner than the population at large; sources that measure both figures in everyday women, with the spread, are scarce. Percentiles assume a bell-shaped spread around each average. This is for information, not diagnosis. If a change in your breasts worries you, a GP is the right person to ask.';
+    return t('All three sets of averages come from adult women serving in an army, who are younger and leaner than the population at large; sources that measure both figures in everyday women, with the spread, are scarce. Percentiles assume a bell-shaped spread around each average. This is for information, not diagnosis. If a change in your breasts worries you, a GP is the right person to ask.');
   }
 }

@@ -13,7 +13,7 @@ import { CANAL, CANAL_SOURCES } from '../data/vagina';
 import { condomFit, insideFit, widthFit } from '../lib/fit';
 import { pointing, sight } from '../lib/sight';
 import { cylinderVolume, percentDiff } from '../lib/stats';
-import { len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
+import { fixed, len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
 import { clamp, LIMITS, type Compare, type Measurement } from '../state';
@@ -21,6 +21,7 @@ import {
   differenceRows,
   escapeHtml,
   historyOf,
+  share,
   mark,
   newId,
   pick,
@@ -37,6 +38,10 @@ import { openGuide, type GuideStep } from '../ui/guide';
 import { openPhotoMeasure } from '../ui/photo';
 import { openCodeIn, shareSaved } from '../ui/codes';
 import type { App, Mode, Source } from './mode';
+import { t, translateDom } from '../i18n';
+
+/** The three states as words inside a sentence. */
+const STATE: Record<Firmness, string> = { erect: t('erect'), flaccid: t('flaccid'), stretched: t('stretched') };
 
 /** Seconds for each part of the flaccid-to-erect loop. */
 const RISE = 2.6;
@@ -46,7 +51,7 @@ const REST = 0.9;
 
 export class PenisMode implements Mode {
   readonly id = 'penis';
-  readonly label = 'Penis';
+  readonly label = t('Penis');
   readonly views = VIEWS;
   readonly exhibit: PairExhibit | null;
 
@@ -96,33 +101,31 @@ export class PenisMode implements Mode {
   }
 
   hint(): string {
-    if (this.s.view === 'rise') return 'Press play, or drag the slider.';
-    if (this.s.view === 'inside') return 'An average vagina at rest. Drag to turn the view.';
-    if (this.s.view === 'own') return 'Left: what you see looking down. Right: what everyone else sees.';
-    return this.s.view === 'girth'
-      ? 'Drag to turn the view.'
-      : 'Drag a model to bend it. Drag around it to turn the view.';
+    if (this.s.view === 'rise') return t('Press play, or drag the slider.');
+    if (this.s.view === 'inside') return t('An average vagina at rest. Drag to turn the view.');
+    if (this.s.view === 'own') return t('Left: what you see looking down. Right: what everyone else sees.');
+    return this.s.view === 'girth' ? t('Drag to turn the view.') : t('Drag a model to bend it. Drag around it to turn the view.');
   }
 
   referenceLabel(): string {
     // Two of the views show the person's own model only.
     if (this.s.view === 'rise' || this.s.view === 'own') return '';
-    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : 'Custom size';
-    return `${this.reference().study.label} average`;
+    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : t('Custom size');
+    return t`${this.reference().study.label} average`;
   }
 
   caption(): string[] {
     const s = this.s;
     const u = this.app.state.unit;
-    const say = (m: Measurement) => `${len(m.length, u)} long, ${len(m.girth, u)} around`;
-    if (s.view === 'rise') return [`Flaccid ${say(s.sizes.flaccid)}`, `Erect ${say(s.sizes.erect)}`];
+    const say = (m: Measurement) => t`${len(m.length, u)} long, ${len(m.girth, u)} around`;
+    if (s.view === 'rise') return [t`Flaccid ${say(s.sizes.flaccid)}`, t`Erect ${say(s.sizes.erect)}`];
     if (s.view === 'own') {
       const mine = s.sizes[s.firmness];
       const seen = sight(mine.length, pointing(s.firmness, s.angle));
-      return [`You, ${s.firmness}: ${say(mine)}`, `Looking down, it looks ${len(seen.looks, u)} long`];
+      return [t`You, ${STATE[s.firmness]}: ${say(mine)}`, t`Looking down, it looks ${len(seen.looks, u)} long`];
     }
-    const versus = this.s.compare === 'custom' ? (s.customLabel ?? 'Custom size') : `${this.reference().study.label} average`;
-    return [`You, ${s.firmness}: ${say(s.sizes[s.firmness])}`, `${versus}: ${say(this.target(this.reference()))}`];
+    const versus = this.s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${this.reference().study.label} average`;
+    return [t`You, ${STATE[s.firmness]}: ${say(s.sizes[s.firmness])}`, `${versus}: ${say(this.target(this.reference()))}`];
   }
 
   // ── Flaccid to erect: one loop is rise, hold, fall, hold ────────────────
@@ -130,14 +133,14 @@ export class PenisMode implements Mode {
   private play(): void {
     if (this.playing) return;
     this.playing = true;
-    this.scrub.play.textContent = 'Pause';
+    this.scrub.play.textContent = t('Pause');
     this.last = performance.now();
     this.frame = requestAnimationFrame(this.tick);
   }
 
   private pause(): void {
     this.playing = false;
-    this.scrub.play.textContent = 'Play';
+    this.scrub.play.textContent = t('Play');
     cancelAnimationFrame(this.frame);
   }
 
@@ -339,11 +342,11 @@ export class PenisMode implements Mode {
 
     const setShape = (key: 'curve' | 'side' | 'taper') => (v: number) =>
       this.app.update((s) => (s.penis.shape = { ...s.penis.shape, [key]: v }));
-    const bent = (v: number, minus: string, plus: string) =>
-      v === 0 ? 'straight' : `${Math.abs(v)}° ${v > 0 ? plus : minus}`;
+    const bent = (v: number, minus: (deg: number) => string, plus: (deg: number) => string) =>
+      v === 0 ? t('straight') : v > 0 ? plus(Math.abs(v)) : minus(Math.abs(v));
     this.slides = {
-      curve: new Slide({ id: 'p-curve', label: 'Curve', min: -40, max: 40, step: 1, left: 'down', right: 'up', say: (v) => bent(v, 'down', 'up'), onInput: setShape('curve') }),
-      side: new Slide({ id: 'p-side', label: 'Sideways', min: -30, max: 30, step: 1, left: 'left', right: 'right', say: (v) => bent(v, 'left', 'right'), onInput: setShape('side') }),
+      curve: new Slide({ id: 'p-curve', label: 'Curve', min: -40, max: 40, step: 1, left: 'down', right: 'up', say: (v) => bent(v, (d) => t`${d}° down`, (d) => t`${d}° up`), onInput: setShape('curve') }),
+      side: new Slide({ id: 'p-side', label: 'Sideways', min: -30, max: 30, step: 1, left: 'left', right: 'right', say: (v) => bent(v, (d) => t`${d}° left`, (d) => t`${d}° right`), onInput: setShape('side') }),
       taper: new Slide({
         id: 'p-taper',
         label: 'Thickness',
@@ -352,7 +355,7 @@ export class PenisMode implements Mode {
         step: 0.1,
         left: 'thicker base',
         right: 'thicker tip',
-        say: (v) => (v === 0 ? 'even' : `${v > 0 ? 'tip' : 'base'} ${Math.round(Math.abs(v) * 14)}% thicker`),
+        say: (v) => (v === 0 ? t('even') : v > 0 ? t`tip ${Math.round(Math.abs(v) * 14)}% thicker` : t`base ${Math.round(Math.abs(v) * 14)}% thicker`),
         onInput: setShape('taper'),
       }),
       angle: new Slide({
@@ -363,7 +366,7 @@ export class PenisMode implements Mode {
         step: 5,
         left: 'down',
         right: 'up',
-        say: (v) => (v === 0 ? 'level' : `${Math.abs(v)}° ${v > 0 ? 'above' : 'below'} level`),
+        say: (v) => (v === 0 ? t('level') : v > 0 ? t`${Math.abs(v)}° above level` : t`${Math.abs(v)}° below level`),
         onInput: (v) => this.app.update((st) => (st.penis.angle = v)),
       }),
     };
@@ -411,6 +414,9 @@ export class PenisMode implements Mode {
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.penis.compare = v as Compare)));
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.penis.study = select.value)));
+
+    // The cards are written in English: put them into the language in use, before anything is drawn into them.
+    translateDom(panel);
   }
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -449,8 +455,8 @@ export class PenisMode implements Mode {
             .map((st) => {
               const ok = supports(st, s.firmness);
               // Under a review's own heading the region's name is enough.
-              const name = st.group ? st.label.replace(' (WHO)', '') : `${st.label} · ${st.region}`;
-              return `<option value="${st.id}"${ok ? '' : ' disabled'}${st.id === ref.study.id ? ' selected' : ''}>${name}${ok ? '' : ` (no ${s.firmness} data)`}</option>`;
+              const name = st.short ?? `${st.label} · ${st.region}`;
+              return `<option value="${st.id}"${ok ? '' : ' disabled'}${st.id === ref.study.id ? ' selected' : ''}>${name}${ok ? '' : ` ${t`(no ${STATE[s.firmness]} data)`}`}</option>`;
             })
             .join('')}</optgroup>`,
       )
@@ -458,21 +464,23 @@ export class PenisMode implements Mode {
 
     const wanted = studyById(s.study);
     // A pooled average is itself only known within a range; say so when the review gives one.
-    const unsure = (what: string, ci?: [number, number]) =>
-      ci
-        ? `The average ${what} is the review's best estimate: it puts the true figure between ${num(ci[0], u)} and ${len(ci[1], u)} (95% interval).`
-        : undefined;
+    const unsure = (what: 'length' | 'girth', ci?: [number, number]) =>
+      !ci
+        ? undefined
+        : what === 'length'
+          ? t`The average length is the review's best estimate: it puts the true figure between ${num(ci[0], u)} and ${len(ci[1], u)} (95% interval).`
+          : t`The average girth is the review's best estimate: it puts the true figure between ${num(ci[0], u)} and ${len(ci[1], u)} (95% interval).`;
     this.q('[data-meta]').innerHTML = studyMeta({
       method: METHOD_LABEL[ref.study.method],
       methodClass: ref.study.method,
       population: ref.study.population,
       figures: [
-        { label: 'Average length', value: len(ref.length.mean, u), n: ref.length.n },
-        { label: 'Average girth', value: len(ref.girth.mean, u), n: ref.girth.n },
+        { label: t('Average length'), value: len(ref.length.mean, u), n: ref.length.n },
+        { label: t('Average girth'), value: len(ref.girth.mean, u), n: ref.girth.n },
       ],
       notes: [
         wanted.id !== ref.study.id
-          ? `${wanted.label} has no ${s.firmness} figures, so ${ref.study.label} is shown instead.`
+          ? t`${wanted.label} has no ${STATE[s.firmness]} figures, so ${ref.study.label} is shown instead.`
           : undefined,
         ref.girth.note,
         unsure('length', ref.length.ci),
@@ -484,17 +492,17 @@ export class PenisMode implements Mode {
     const myVol = cylinderVolume(me.length, me.girth);
     const refVol = cylinderVolume(target.length, target.girth);
     this.q('[data-cmp]').innerHTML = differenceRows([
-      { name: 'Length', mine: me.length, theirs: target.length, show: (v) => len(v, u), delta: signedLen(me.length - target.length, u), pct: signedPct(percentDiff(me.length, target.length)) },
-      { name: 'Girth', mine: me.girth, theirs: target.girth, show: (v) => len(v, u), delta: signedLen(me.girth - target.girth, u), pct: signedPct(percentDiff(me.girth, target.girth)) },
-      { name: 'Volume', mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: signedPct(percentDiff(myVol, refVol)) },
+      { name: t('Length'), mine: me.length, theirs: target.length, show: (v) => len(v, u), delta: signedLen(me.length - target.length, u), pct: signedPct(percentDiff(me.length, target.length)) },
+      { name: t('Girth'), mine: me.girth, theirs: target.girth, show: (v) => len(v, u), delta: signedLen(me.girth - target.girth, u), pct: signedPct(percentDiff(me.girth, target.girth)) },
+      { name: t('Volume'), mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: signedPct(percentDiff(myVol, refVol)) },
     ]);
 
-    const borrowed = (b: boolean) => (b ? `${sourceName(ref.study)} gives no spread, so Veale 2015's is used.` : undefined);
+    const borrowed = (b: boolean) => (b ? t`${sourceName(ref.study)} gives no spread, so Veale 2015's is used.` : undefined);
     renderPercentiles(
       this.q('[data-pct]'),
       [
-        { name: 'Length', more: 'Longer', people: 'men', value: me.length, mean: ref.length.mean, sd: ref.length.sd, estimate: ref.length.sdBorrowed, note: borrowed(ref.length.sdBorrowed) },
-        { name: 'Girth', more: 'Thicker', people: 'men', value: me.girth, mean: ref.girth.mean, sd: ref.girth.sd, estimate: ref.girth.sdBorrowed, note: borrowed(ref.girth.sdBorrowed) },
+        { name: t('Length'), line: (w) => t`Longer than ${w} in 100 men in this sample.`, value: me.length, mean: ref.length.mean, sd: ref.length.sd, estimate: ref.length.sdBorrowed, note: borrowed(ref.length.sdBorrowed) },
+        { name: t('Girth'), line: (w) => t`Thicker than ${w} in 100 men in this sample.`, value: me.girth, mean: ref.girth.mean, sd: ref.girth.sd, estimate: ref.girth.sdBorrowed, note: borrowed(ref.girth.sdBorrowed) },
       ],
       u,
     );
@@ -506,10 +514,11 @@ export class PenisMode implements Mode {
     // Condoms are fitted to erect girth, whichever state is on screen.
     const fit = condomFit(s.sizes.erect.girth);
     this.q('[data-fit-label]').textContent = fit.label;
-    this.q('[data-fit-range]').textContent = `about ${fit.low} to ${fit.high} mm nominal width`;
+    this.q('[data-fit-range]').textContent = t`about ${fit.low} to ${fit.high} mm nominal width`;
     this.q('[data-fit-note]').textContent =
-      `From your erect girth of ${len(s.sizes.erect.girth, u)}. Nominal width is printed on the pack: it is the condom's width laid flat. ` +
-      'A condom should be slightly smaller round than you are, so this is a rule of thumb and brands differ. Length is rarely the issue; standard condoms are about 18 cm long and unroll only as far as needed.';
+      t`From your erect girth of ${len(s.sizes.erect.girth, u)}. Nominal width is printed on the pack: it is the condom's width laid flat.` +
+      ' ' +
+      t('A condom should be slightly smaller round than you are, so this is a rule of thumb and brands differ. Length is rarely the issue; standard condoms are about 18 cm long and unroll only as far as needed.');
 
     const mine = this.app.state.saved.filter((e) => e.mode === 'penis' && e.penis);
     const over = historyOf(mine);
@@ -520,14 +529,14 @@ export class PenisMode implements Mode {
           id: e.id,
           name: e.name,
           at: e.at,
-          summary: `${len(e.penis!.sizes[s.firmness].length, u)} long, ${len(e.penis!.sizes[s.firmness].girth, u)} around, ${s.firmness}`,
+          summary: t`${len(e.penis!.sizes[s.firmness].length, u)} long, ${len(e.penis!.sizes[s.firmness].girth, u)} around, ${STATE[s.firmness]}`,
         })),
       over && {
         name: over[0].name,
         times: over.map((e) => e.at),
         tracks: [
-          { label: 'Length', slot: 1, values: over.map((e) => e.penis!.sizes[s.firmness].length) },
-          { label: 'Girth', slot: 2, values: over.map((e) => e.penis!.sizes[s.firmness].girth) },
+          { label: t('Length'), slot: 1, values: over.map((e) => e.penis!.sizes[s.firmness].length) },
+          { label: t('Girth'), slot: 2, values: over.map((e) => e.penis!.sizes[s.firmness].girth) },
         ],
       },
       u,
@@ -574,37 +583,38 @@ export class PenisMode implements Mode {
       limits: LIMITS[f][key],
     });
     const when = {
-      erect: 'Measure fully erect: a partial erection gives a smaller number than the studies you are comparing with.',
-      flaccid: 'Measure soft, straight after undressing in a warm room. Cold, exercise and nerves all shorten it for a while.',
-      stretched: 'Measure soft, drawn out to its full length. It follows erect length closely, which is why clinics use it.',
+      erect: t('Measure fully erect: a partial erection gives a smaller number than the studies you are comparing with.'),
+      flaccid: t('Measure soft, straight after undressing in a warm room. Cold, exercise and nerves all shorten it for a while.'),
+      stretched: t('Measure soft, drawn out to its full length. It follows erect length closely, which is why clinics use it.'),
     }[f];
     return [
       {
-        title: 'Before you start',
+        title: t('Before you start'),
         art: ART.tools,
-        text: `Stand up. Use a firm ruler for length and a soft tape, or a strip of paper you then lay on the ruler, for girth. ${when}`,
+        text: `${t('Stand up. Use a firm ruler for length and a soft tape, or a strip of paper you then lay on the ruler, for girth.')} ${when}`,
       },
       {
-        title: f === 'stretched' ? 'Stretched length' : 'Length',
+        title: f === 'stretched' ? t('Stretched length') : t('Length'),
         art: f === 'stretched' ? ART.stretch : ART.length,
         text:
-          (f === 'stretched' ? 'Hold it by the head and draw it out level, gently, as far as it goes without pain. ' : '') +
-          'Lay the ruler along the top. Press its end in against the pubic bone until it stops, and read where the tip ends. ' +
-          'Pressing in matters: the clinic studies did it, and it leaves out the pad of fat there, which differs from man to man.',
-        field: field('length', 'Length'),
+          (f === 'stretched' ? `${t('Hold it by the head and draw it out level, gently, as far as it goes without pain.')} ` : '') +
+          t('Lay the ruler along the top. Press its end in against the pubic bone until it stops, and read where the tip ends.') +
+          ' ' +
+          t('Pressing in matters: the clinic studies did it, and it leaves out the pad of fat there, which differs from man to man.'),
+        field: field('length', t('Length')),
       },
       {
-        title: 'Girth',
+        title: t('Girth'),
         art: ART.girth,
         text:
-          (f === 'stretched' ? 'Let go first: girth is taken soft, not stretched. ' : '') +
-          'Wrap the tape once around the middle of the shaft, snug but not tight, and read where it meets itself.',
-        field: field('girth', 'Girth'),
+          (f === 'stretched' ? `${t('Let go first: girth is taken soft, not stretched.')} ` : '') +
+          t('Wrap the tape once around the middle of the shaft, snug but not tight, and read where it meets itself.'),
+        field: field('girth', t('Girth')),
       },
       {
-        title: 'Do it again another day',
+        title: t('Do it again another day'),
         art: ART.tools,
-        text: 'Size changes with temperature, time of day and how aroused you are. Measure on two or three different days and use the average.',
+        text: t('Size changes with temperature, time of day and how aroused you are. Measure on two or three different days and use the average.'),
       },
     ];
   }
@@ -616,45 +626,46 @@ export class PenisMode implements Mode {
     const fit = insideFit(length);
     const depth = CANAL.back.mean;
     const cervix = CANAL.front.mean;
-    const of100 = (p: number) => (p > 99 ? 'more than 99' : p < 1 ? 'fewer than 1' : `about ${Math.round(p)}`);
-    const span = (r: [number, number]) => `${num(r[0], u)} to ${len(r[1], u)}`;
+    const of100 = (p: number) => share(p, Math.round(p));
+    const span = (r: [number, number]) => t`${num(r[0], u)} to ${len(r[1], u)}`;
 
     const longer = fit.spare > 0.05;
     const level = !longer && fit.short <= 0.05;
     this.q('[data-in-main]').textContent = longer
-      ? `${len(fit.spare, u)} to spare`
+      ? t`${len(fit.spare, u)} to spare`
       : level
-        ? 'A full fit'
-        : `${len(fit.short, u)} short`;
+        ? t('A full fit')
+        : t`${len(fit.short, u)} short`;
     this.q('[data-in-sub]').textContent = longer
-      ? 'longer than the average vagina is deep'
+      ? t('longer than the average vagina is deep')
       : level
-        ? 'as long as the average vagina is deep'
-        : 'of the deepest point, at rest';
+        ? t('as long as the average vagina is deep')
+        : t('of the deepest point, at rest');
 
     // The comparison model gets the same sentence, so the two can be read against each other.
     const erect = resolveReference(this.s.study, 'erect');
     const other =
       this.s.compare === 'custom'
-        ? { name: this.s.customLabel ?? 'the custom size', length: this.s.custom.erect.length }
-        : { name: `the ${erect.study.label} average`, length: erect.length.mean };
+        ? { name: this.s.customLabel ?? t('the custom size'), length: this.s.custom.erect.length }
+        : { name: t`the ${erect.study.label} average`, length: erect.length.mean };
     const theirs = insideFit(other.length);
+    const who = other.name;
     const beside =
       theirs.spare > 0.05
-        ? `has ${len(theirs.spare, u)} to spare`
+        ? t`For comparison, ${who} (${len(other.length, u)}) has ${len(theirs.spare, u)} to spare.`
         : theirs.short > 0.05
-          ? `stops ${len(theirs.short, u)} short`
-          : 'just reaches it';
+          ? t`For comparison, ${who} (${len(other.length, u)}) stops ${len(theirs.short, u)} short.`
+          : t`For comparison, ${who} (${len(other.length, u)}) just reaches it.`;
 
     this.q('[data-in-line]').textContent =
-      `Erect, you are ${len(length, u)} long. An average vagina at rest is ${len(depth, u)} to its deepest point, ` +
-      `with the cervix ${len(cervix, u)} in. Your length covers the whole resting depth of ${of100(fit.coversDepth)} in 100 women ` +
-      `and reaches the cervix in ${of100(fit.coversCervix)} in 100. For comparison, ${escapeHtml(other.name)} (${len(other.length, u)}) ${beside}.`;
+      t`Erect, you are ${len(length, u)} long. An average vagina at rest is ${len(depth, u)} to its deepest point, with the cervix ${len(cervix, u)} in. Your length covers the whole resting depth of ${of100(fit.coversDepth)} in 100 women and reaches the cervix in ${of100(fit.coversCervix)} in 100.` +
+      ' ' +
+      beside;
 
     this.q('[data-in-facts]').innerHTML = `
-      <li><b>It is not a fixed size.</b> It lengthens with arousal, and measured with a probe, depth ran from ${span(CANAL.probed)} across 39 women.</li>
-      <li><b>It fits what is inside it.</b> At rest it is ${span(CANAL.restWidth)} across; filled, casts measured ${span(CANAL.filledWidth)}.</li>
-      <li><b>Nerve fibres are densest near the entrance</b> and thin out deeper in.</li>`;
+      <li>${t`<b>It is not a fixed size.</b> It lengthens with arousal, and measured with a probe, depth ran from ${span(CANAL.probed)} across 39 women.`}</li>
+      <li>${t`<b>It fits what is inside it.</b> At rest it is ${span(CANAL.restWidth)} across; filled, casts measured ${span(CANAL.filledWidth)}.`}</li>
+      <li>${t('<b>Nerve fibres are densest near the entrance</b> and thin out deeper in.')}</li>`;
     this.q('[data-in-show]').hidden = this.s.view === 'inside';
 
     // Girth, as a width, against the two ranges that were measured.
@@ -664,21 +675,20 @@ export class PenisMode implements Mode {
     renderWidths(this.q('[data-in-widths]'), {
       mine: mine.across,
       theirs: widthFit(otherGirth).across,
-      theirsName: this.s.compare === 'custom' ? 'comparison' : 'average',
+      theirsName: this.s.compare === 'custom' ? t('comparison') : t('average'),
       rest: CANAL.restWidth,
       filled: CANAL.filledWidth,
       unit: u,
     });
     const verdict = {
-      under: 'narrower than the vagina is at rest',
-      rest: 'about as wide as the vagina is at rest',
-      between: 'wider than the vagina is at rest, and narrower than it measured when filled',
-      filled: 'as wide as the vagina measured when filled',
-      over: 'wider than the widest of the casts',
+      under: t('narrower than the vagina is at rest'),
+      rest: t('about as wide as the vagina is at rest'),
+      between: t('wider than the vagina is at rest, and narrower than it measured when filled'),
+      filled: t('as wide as the vagina measured when filled'),
+      over: t('wider than the widest of the casts'),
     }[mine.where];
     this.q('[data-in-width]').textContent =
-      `Your erect girth of ${len(girth, u)} makes you ${len(mine.across, u)} across: ${verdict}. ` +
-      `At rest it measured ${span(CANAL.restWidth)} across; filled with casting material, ${span(CANAL.filledWidth)}.`;
+      t`Your erect girth of ${len(girth, u)} makes you ${len(mine.across, u)} across: ${verdict}. At rest it measured ${span(CANAL.restWidth)} across; filled with casting material, ${span(CANAL.filledWidth)}.`;
   }
 
   /** How much of his own length a man sees looking down, soft and erect. */
@@ -689,11 +699,9 @@ export class PenisMode implements Mode {
     const hard = sight(s.sizes.erect.length, pointing('erect', s.angle));
     const pct = (r: number) => `${Math.round(r * 100)}%`;
     this.q('[data-own]').innerHTML = `
-      <div><dt>Flaccid</dt><dd>looks ${len(soft.looks, u)}<small> of ${len(s.sizes.flaccid.length, u)}: ${pct(soft.ratio)}</small></dd></div>
-      <div><dt>Erect</dt><dd>looks ${len(hard.looks, u)}<small> of ${len(s.sizes.erect.length, u)}: ${pct(hard.ratio)}</small></dd></div>`;
-    this.q('[data-own-line]').textContent =
-      'Looking down, you see your own from nearly end-on, so it looks shorter than it is, most of all when soft. ' +
-      'Everyone else\u2019s you see from the side, at full length. That alone makes your own look smaller by comparison.';
+      <div><dt>${t('Flaccid')}</dt><dd>${t`looks ${len(soft.looks, u)}`}<small> ${t`of ${len(s.sizes.flaccid.length, u)}: ${pct(soft.ratio)}`}</small></dd></div>
+      <div><dt>${t('Erect')}</dt><dd>${t`looks ${len(hard.looks, u)}`}<small> ${t`of ${len(s.sizes.erect.length, u)}: ${pct(hard.ratio)}`}</small></dd></div>`;
+    this.q('[data-own-line]').textContent = t('Looking down, you see your own from nearly end-on, so it looks shorter than it is, most of all when soft. Everyone else’s you see from the side, at full length. That alone makes your own look smaller by comparison.');
     this.q('[data-own-show]').hidden = s.view === 'own';
   }
 
@@ -705,20 +713,18 @@ export class PenisMode implements Mode {
     const v0 = cylinderVolume(flaccid.length, flaccid.girth);
     const v1 = cylinderVolume(erect.length, erect.girth);
     const fig = (label: string, from: string, to: string, change: string) =>
-      `<div><dt>${label}</dt><dd>${change}<small>${from} to ${to}</small></dd></div>`;
+      `<div><dt>${label}</dt><dd>${change}<small>${t`${from} to ${to}`}</small></dd></div>`;
     this.q('[data-grow]').innerHTML =
-      fig('Length', len(flaccid.length, u), len(erect.length, u), grow(flaccid.length, erect.length)) +
-      fig('Girth', len(flaccid.girth, u), len(erect.girth, u), grow(flaccid.girth, erect.girth)) +
-      fig('Volume', vol(v0, u), vol(v1, u), `×${(v1 / v0).toFixed(1)}`);
+      fig(t('Length'), len(flaccid.length, u), len(erect.length, u), grow(flaccid.length, erect.length)) +
+      fig(t('Girth'), len(flaccid.girth, u), len(erect.girth, u), grow(flaccid.girth, erect.girth)) +
+      fig(t('Volume'), vol(v0, u), vol(v1, u), `×${fixed(v1 / v0, 1)}`);
     const soft = resolveReference(this.s.study, 'flaccid');
     const hard = resolveReference(this.s.study, 'erect');
     const same = soft.study.id === hard.study.id ? soft.study.label : 'Veale 2015';
     const a = soft.study.id === hard.study.id ? soft : resolveReference('veale2015', 'flaccid');
     const b = soft.study.id === hard.study.id ? hard : resolveReference('veale2015', 'erect');
     this.q('[data-grow-note]').textContent =
-      `Uses the numbers you entered for each state. For comparison, the ${same} averages go from ` +
-      `${len(a.length.mean, u)} to ${len(b.length.mean, u)} in length (${grow(a.length.mean, b.length.mean)}) and from ` +
-      `${len(a.girth.mean, u)} to ${len(b.girth.mean, u)} in girth (${grow(a.girth.mean, b.girth.mean)}).`;
+      t`Uses the numbers you entered for each state. For comparison, the ${same} averages go from ${len(a.length.mean, u)} to ${len(b.length.mean, u)} in length (${grow(a.length.mean, b.length.mean)}) and from ${len(a.girth.mean, u)} to ${len(b.girth.mean, u)} in girth (${grow(a.girth.mean, b.girth.mean)}).`;
   }
 
   sources(): Source[] {
@@ -727,6 +733,6 @@ export class PenisMode implements Mode {
   }
 
   smallPrint(): string {
-    return 'Every size source measured adult men; the depths in the inside view were measured in adult women. Percentiles assume a bell-shaped spread around each study’s average, the same method the Veale nomograms use. This is for information, not diagnosis. If size is causing you distress or pain, a GP or urologist is the right person to ask.';
+    return t('Every size source measured adult men; the depths in the inside view were measured in adult women. Percentiles assume a bell-shaped spread around each study’s average, the same method the Veale nomograms use. This is for information, not diagnosis. If size is causing you distress or pain, a GP or urologist is the right person to ask.');
   }
 }

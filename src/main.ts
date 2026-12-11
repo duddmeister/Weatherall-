@@ -11,6 +11,7 @@ import { Stage } from './scene/stage';
 import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
 import { askFingerprint, canShare, fingerprintAvailable, purgeCaptures, sharePicture } from './native';
+import { chosen, lang, LANGS, setLang, t, translateDom, type Lang } from './i18n';
 import { backupAll, openCodeIn } from './ui/codes';
 import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
 
@@ -71,11 +72,21 @@ const app: App = {
 const modes: Record<ModeId, Mode> = { penis: new PenisMode(app), bust: new BustMode(app) };
 let mounted: ModeId | null = null;
 
+// The markup of the page is written in English: put it into the language in use before anything is added to it.
+document.documentElement.lang = lang;
+translateDom(document.body);
+
+const language = $<HTMLSelectElement>('lang');
+language.innerHTML =
+  `<option value="">${t('Same as the phone')}</option>` + LANGS.map((l) => `<option value="${l.id}">${l.name}</option>`).join('');
+language.value = chosen ? lang : '';
+language.addEventListener('change', () => setLang((language.value || null) as Lang | null));
+
 el.mode.innerHTML = Object.values(modes)
   .map((m) => `<button type="button" data-v="${m.id}">${m.label}</button>`)
   .join('');
 el.tones.innerHTML = TONES.map(
-  (t, i) => `<button type="button" data-v="${t}" style="--tone:${t}" aria-label="Tone ${i + 1} of ${TONES.length}"></button>`,
+  (tone, i) => `<button type="button" data-v="${tone}" style="--tone:${tone}" aria-label="${t`Tone ${i + 1} of ${TONES.length}`}"></button>`,
 ).join('');
 
 pick(el.mode, (v) => app.update((s) => (s.mode = v as ModeId)));
@@ -85,7 +96,7 @@ pick(el.tones, (v) => app.update((s) => (s.tone = v)));
 el.guides.addEventListener('change', () => app.update((s) => (s.guides = el.guides.checked)));
 
 el.prop.innerHTML =
-  '<option value="">None</option>' + PROPS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
+  `<option value="">${t('None')}</option>` + PROPS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
 el.prop.addEventListener('change', () => app.update((s) => (s.prop = el.prop.value || null)));
 
 el.hide.addEventListener('change', () => app.update((s) => (s.hideNumbers = el.hide.checked)));
@@ -112,16 +123,16 @@ $('picture').addEventListener('click', () => {
   picture.download.hidden = canShare() || framed;
   picture.download.href = url;
   picture.help.textContent = canShare()
-    ? 'Share it, or save it to your photos from the share sheet.'
+    ? t('Share it, or save it to your photos from the share sheet.')
     : framed
-      ? 'Press and hold the picture (or right-click it) to save it.'
-      : 'Download it, or press and hold the picture to save it.';
+      ? t('Press and hold the picture (or right-click it) to save it.')
+      : t('Download it, or press and hold the picture to save it.');
   picture.box.hidden = false;
 });
 $('picture-close').addEventListener('click', () => (picture.box.hidden = true));
 picture.share.addEventListener('click', async () => {
   if (!(await sharePicture(picture.img.src, 'calibre.png'))) {
-    picture.help.textContent = 'The share sheet did not open. Press and hold the picture to save it instead.';
+    picture.help.textContent = t('The share sheet did not open. Press and hold the picture to save it instead.');
   }
 });
 
@@ -201,18 +212,18 @@ function render(): void {
   $('labels').classList.toggle('is-private', s.hideNumbers);
   el.hide.checked = s.hideNumbers;
   el.hideToggle.setAttribute('aria-pressed', String(s.hideNumbers));
-  el.hideToggle.textContent = s.hideNumbers ? 'Show numbers' : 'Hide numbers';
-  $('pin-state').textContent = s.lock ? 'on' : 'off';
-  $('pin-set').textContent = s.lock ? 'Change' : 'Set a PIN';
+  el.hideToggle.textContent = s.hideNumbers ? t('Show numbers') : t('Hide numbers');
+  $('pin-state').textContent = s.lock ? t('on') : t('off');
+  $('pin-set').textContent = s.lock ? t('Change') : t('Set a PIN');
   $('pin-remove').hidden = !s.lock;
   el.trueToggle.setAttribute('aria-pressed', String(real));
-  el.trueToggle.textContent = real ? 'Leave real size' : 'Real size';
-  el.trueState.textContent = s.pxPerCm ? 'calibrated' : 'not calibrated yet';
-  $('calibrate-open').textContent = s.pxPerCm ? 'Recalibrate' : 'Calibrate';
-  el.hint.textContent = real ? 'Shown at real size. Drag to move around.' : mode.hint();
+  el.trueToggle.textContent = real ? t('Leave real size') : t('Real size');
+  el.trueState.textContent = s.pxPerCm ? t('calibrated') : t('not calibrated yet');
+  $('calibrate-open').textContent = s.pxPerCm ? t('Recalibrate') : t('Calibrate');
+  el.hint.textContent = real ? t('Shown at real size. Drag to move around.') : mode.hint();
   const versus = mode.referenceLabel();
   el.legend.innerHTML =
-    `<span><i class="sw sw-you"></i>You</span>` + (versus ? `<span><i class="sw sw-ref"></i>${versus}</span>` : '');
+    `<span><i class="sw sw-you"></i>${t('You')}</span>` + (versus ? `<span><i class="sw sw-ref"></i>${versus}</span>` : '');
 
   // A mode shows this control only for the view that needs it.
   $('scrub').hidden = true;
@@ -271,7 +282,7 @@ function showLock(): void {
   lock.box.hidden = false;
   lock.pin.value = '';
   lock.msg.textContent = '';
-  lock.forgot.textContent = 'Forgot it? Erase everything';
+  lock.forgot.textContent = t('Forgot it? Erase everything');
   delete lock.forgot.dataset.armed;
   lock.pin.focus();
   if (!lock.finger.hidden) void tryFingerprint();
@@ -292,7 +303,7 @@ $('lock-form').addEventListener('submit', async (e) => {
   const l = app.state.lock;
   if (!l || (await hashPin(l.salt, lock.pin.value)) === l.hash) unlock();
   else {
-    lock.msg.textContent = 'That is not the PIN.';
+    lock.msg.textContent = t('That is not the PIN.');
     lock.pin.value = '';
     lock.pin.focus();
   }
@@ -301,7 +312,7 @@ lock.forgot.addEventListener('click', () => {
   // There is no way to recover a PIN; the only way back in is to start again.
   if (!lock.forgot.dataset.armed) {
     lock.forgot.dataset.armed = '1';
-    lock.forgot.textContent = 'This deletes every saved number. Press again to erase.';
+    lock.forgot.textContent = t('This deletes every saved number. Press again to erase.');
     return;
   }
   clear();
@@ -330,13 +341,13 @@ const pin = {
 let removing = false;
 const openPin = (remove: boolean) => {
   removing = remove;
-  pin.title.textContent = remove ? 'Remove the PIN' : app.state.lock ? 'Change the PIN' : 'Set a PIN';
+  pin.title.textContent = remove ? t('Remove the PIN') : app.state.lock ? t('Change the PIN') : t('Set a PIN');
   pin.help.textContent = remove
-    ? 'Enter the current PIN to turn the lock off.'
-    : 'Four to eight digits. You will need it every time you open the app. There is no way to recover it.';
-  pin.a.placeholder = remove ? 'Current PIN' : 'New PIN';
+    ? t('Enter the current PIN to turn the lock off.')
+    : t('Four to eight digits. You will need it every time you open the app. There is no way to recover it.');
+  pin.a.placeholder = remove ? t('Current PIN') : t('New PIN');
   pin.b.hidden = remove;
-  pin.ok.textContent = remove ? 'Remove' : 'Save';
+  pin.ok.textContent = remove ? t('Remove') : t('Save');
   pin.a.value = pin.b.value = '';
   pin.msg.textContent = '';
   pin.box.hidden = false;
@@ -350,15 +361,15 @@ $('pin-form').addEventListener('submit', async (e) => {
   if (removing) {
     const l = app.state.lock;
     if (l && (await hashPin(l.salt, pin.a.value)) !== l.hash) {
-      pin.msg.textContent = 'That is not the PIN.';
+      pin.msg.textContent = t('That is not the PIN.');
       return;
     }
     pin.box.hidden = true;
     app.update((s) => (s.lock = null));
     return;
   }
-  if (!validPin(pin.a.value)) pin.msg.textContent = 'Use four to eight digits.';
-  else if (pin.a.value !== pin.b.value) pin.msg.textContent = 'The two do not match.';
+  if (!validPin(pin.a.value)) pin.msg.textContent = t('Use four to eight digits.');
+  else if (pin.a.value !== pin.b.value) pin.msg.textContent = t('The two do not match.');
   else {
     const salt = newSalt();
     const hash = await hashPin(salt, pin.a.value);
@@ -392,26 +403,26 @@ if (isApp()) {
     action.onclick = run ?? null;
   };
   const report = (s: UpdateState) => {
-    build.textContent = `Build ${BUILD}.`;
+    build.textContent = t`Build ${BUILD}.`;
     if (s.kind === 'ready') {
-      show(`Build ${s.build} is downloaded and will be used next time you open the app.`, 'Use it now', s.restart);
+      show(t`Build ${s.build} is downloaded and will be used next time you open the app.`, t('Use it now'), s.restart);
     } else if (s.kind === 'apk') {
-      show(`Build ${s.build} needs a new install. If it will not install over this one, uninstall first.`, 'Get the APK', () =>
+      show(t`Build ${s.build} needs a new install. If it will not install over this one, uninstall first.`, t('Get the APK'), () =>
         window.open(s.url, '_blank'),
       );
     } else if (s.kind === 'downloading') {
-      build.textContent = `Build ${BUILD}. Downloading build ${s.build}…`;
+      build.textContent = t`Build ${BUILD}. Downloading build ${s.build}…`;
     } else if (s.kind === 'checking') {
-      build.textContent = `Build ${BUILD}. Checking…`;
+      build.textContent = t`Build ${BUILD}. Checking…`;
     } else if (s.kind === 'current') {
-      build.textContent = `Build ${BUILD}. Up to date.`;
+      build.textContent = t`Build ${BUILD}. Up to date.`;
     } else if (s.build && s.url) {
       // A newer build exists but would not download: say so, and leave a way to get it by hand.
       const url = s.url;
-      build.textContent = `Build ${BUILD}. Build ${s.build} is out but could not be fetched (${s.reason}).`;
-      show(`Build ${s.build} could not be downloaded.`, 'Get the APK', () => window.open(url, '_blank'));
+      build.textContent = t`Build ${BUILD}. Build ${s.build} is out but could not be fetched (${s.reason}).`;
+      show(t`Build ${s.build} could not be downloaded.`, t('Get the APK'), () => window.open(url, '_blank'));
     } else {
-      build.textContent = `Build ${BUILD}. Could not check for updates (${s.reason}).`;
+      build.textContent = t`Build ${BUILD}. Could not check for updates (${s.reason}).`;
     }
   };
 

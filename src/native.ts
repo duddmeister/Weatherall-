@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { t } from './i18n';
 
 /**
  * The few things that need the phone itself rather than the web page:
@@ -26,9 +27,9 @@ export async function askFingerprint(): Promise<boolean> {
   try {
     const { NativeBiometric } = await import('@capgo/capacitor-native-biometric');
     await NativeBiometric.verifyIdentity({
-      title: 'Unlock Calibre',
-      reason: 'Unlock Calibre',
-      negativeButtonText: 'Use PIN',
+      title: t('Unlock Calibre'),
+      reason: t('Unlock Calibre'),
+      negativeButtonText: t('Use PIN'),
     });
     return true;
   } catch {

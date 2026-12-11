@@ -1,5 +1,6 @@
-import { percentile, percentileLabel, Z90, zScore } from '../lib/stats';
-import { CM_PER_IN, decimals, fromCm, len, num, toCm, type Unit } from '../lib/units';
+import { lang, t } from '../i18n';
+import { ordinal, percentile, percentileLabel, Z90, zScore } from '../lib/stats';
+import { CM_PER_IN, decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
 import { renderDistribution } from './chart';
 import { renderHistory, type Track } from './history';
 
@@ -73,7 +74,7 @@ export class TapeField {
       const v = Number(this.number.value);
       if (!l) return;
       if (this.number.value.trim() !== '' && Number.isFinite(v)) o.onInput(clamp(toCm(v, l.unit), l.limits));
-      this.number.value = num(this.last!.value, l.unit);
+      this.number.value = raw(this.last!.value, l.unit);
     });
     new ResizeObserver(() => this.draw()).observe(this.ticks);
   }
@@ -90,7 +91,7 @@ export class TapeField {
     this.number.max = fromCm(hi, v.unit).toFixed(decimals(v.unit));
     this.number.step = v.unit === 'cm' ? '0.1' : '0.05';
     // Leave the box alone while someone is typing in it.
-    if (document.activeElement !== this.number) this.number.value = num(v.value, v.unit);
+    if (document.activeElement !== this.number) this.number.value = raw(v.value, v.unit);
     this.unitEl.textContent = v.unit;
     this.draw();
   }
@@ -179,11 +180,11 @@ export class Slide {
 
 /** Points on a study's bell curve, as z-scores, offered as quick custom sizes. */
 const PRESETS: [string, number][] = [
-  ['5th', -1.6449],
-  ['25th', -0.6745],
-  ['75th', 0.6745],
-  ['95th', 1.6449],
-  ['99th', 2.3263],
+  [ordinal(5), -1.6449],
+  [ordinal(25), -0.6745],
+  [ordinal(75), 0.6745],
+  [ordinal(95), 1.6449],
+  [ordinal(99), 2.3263],
 ];
 
 /** A row of buttons that set the custom size to a percentile of the chosen study. */
@@ -230,16 +231,22 @@ export function differenceRows(rows: DiffRow[]): string {
 
 export interface PercentileBlock {
   name: string;
-  /** "Longer", "Thicker", "Larger": the word for being above someone. */
-  more: string;
-  /** Who the sample is, to finish "in 100 …": "men", "women". */
-  people: string;
+  /**
+   * The sentence that places the value, given the share it beats ("about 91", "more than 99"):
+   * "Longer than about 91 in 100 men in this sample."
+   */
+  line: (share: string) => string;
   value: number;
   mean: number;
   sd: number;
   /** Extra sentence for the small print, such as where a borrowed spread came from. */
   note?: string;
   estimate?: boolean;
+}
+
+/** A share of 100 as words: "about 91", or the two ends where a number would claim too much. */
+export function share(p: number, whole = Math.min(99, Math.max(1, Math.round(p)))): string {
+  return p > 99 ? t('more than 99') : p < 1 ? t('fewer than 1') : t`about ${whole}`;
 }
 
 /** Percentile, a plain sentence, and the bell curve, for each measure. */
@@ -249,21 +256,21 @@ export function renderPercentiles(host: HTMLElement, blocks: PercentileBlock[], 
       const p = percentile(b.value, b.mean, b.sd);
       const z = zScore(b.value, b.mean, b.sd);
       const whole = Math.min(99, Math.max(1, Math.round(p)));
-      const sds =
-        Math.abs(z) < 0.05 ? 'Right on the average.' : `${Math.abs(z).toFixed(1)} SD ${z > 0 ? 'above' : 'below'} the average.`;
+      const by = fixed(Math.abs(z), 1);
+      const sds = Math.abs(z) < 0.05 ? t('Right on the average.') : z > 0 ? t`${by} SD above the average.` : t`${by} SD below the average.`;
       const lo = b.mean - Z90 * b.sd;
       const hi = b.mean + Z90 * b.sd;
-      const where = p > 99 ? 'more than 99' : p < 1 ? 'fewer than 1' : `about ${whole}`;
+      const where = share(p, whole);
       return `
       <div class="pct">
         <div class="pct-head">
           <span class="pct-name">${b.name}</span>
           <span class="pct-value">${percentileLabel(p)}</span>
-          <span class="pct-unit">percentile${b.estimate ? ' <b class="tag">estimate</b>' : ''}</span>
+          <span class="pct-unit">${t('percentile')}${b.estimate ? ` <b class="tag">${t('estimate')}</b>` : ''}</span>
         </div>
-        <p class="pct-line">${b.more} than ${where} in 100 ${b.people} in this sample. ${sds}</p>
+        <p class="pct-line">${b.line(where)} ${sds}</p>
         <div class="chart" data-chart="${i}"></div>
-        <p class="fine">Bell curve modelled from the study's average and spread. Nine in ten fall between ${num(lo, unit)} and ${len(hi, unit)}.${b.note ? ` ${b.note}` : ''}</p>
+        <p class="fine">${t`Bell curve modelled from the study's average and spread. Nine in ten fall between ${num(lo, unit)} and ${len(hi, unit)}.`}${b.note ? ` ${b.note}` : ''}</p>
       </div>`;
     })
     .join('');
@@ -286,7 +293,7 @@ export function studyMeta(o: {
   figures: { label: string; value: string; n?: number }[];
   notes: (string | undefined)[];
 }): string {
-  const from = (n?: number) => (n ? ` from ${n.toLocaleString('en')} people` : '');
+  const from = (n?: number) => (n ? ` ${t`from ${n.toLocaleString(lang)} people`}` : '');
   return `
     <p class="study-pop"><span class="pill pill-${o.methodClass}">${o.method}</span>${o.population}</p>
     <dl class="study-figs">
@@ -358,7 +365,7 @@ export class SavedCard {
     this.el.querySelector('[data-import]')!.addEventListener('click', () => o.onImport());
     this.el.querySelector('form')!.addEventListener('submit', (e) => {
       e.preventDefault();
-      o.onSave(this.input.value.trim() || 'Me');
+      o.onSave(this.input.value.trim() || t('Me'));
     });
     this.list.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
@@ -371,35 +378,35 @@ export class SavedCard {
       else {
         // Deleting takes a second press, so a slip of the finger costs nothing.
         b.dataset.armed = '1';
-        b.textContent = 'Really delete?';
+        b.textContent = t('Really delete?');
         setTimeout(() => {
           if (!b.isConnected) return;
           delete b.dataset.armed;
-          b.textContent = 'Delete';
+          b.textContent = t('Delete');
         }, 3500);
       }
     });
   }
 
   update(rows: SavedRow[], history: SavedHistory | null, unit: Unit): void {
-    const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const date = (at: number) => new Date(at).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
     this.list.innerHTML = rows
       .map(
         (r) => `
         <div class="saved-row" data-id="${r.id}">
           <div class="saved-main"><b>${escapeHtml(r.name)}</b><span>${date(r.at)}</span><span class="saved-sum">${r.summary}</span></div>
           <div class="saved-acts">
-            <button type="button" data-act="use">Use</button>
-            <button type="button" data-act="compare">Compare</button>
-            <button type="button" data-act="share">Share</button>
-            <button type="button" data-act="delete">Delete</button>
+            <button type="button" data-act="use">${t('Use')}</button>
+            <button type="button" data-act="compare">${t('Compare')}</button>
+            <button type="button" data-act="share">${t('Share')}</button>
+            <button type="button" data-act="delete">${t('Delete')}</button>
           </div>
         </div>`,
       )
       .join('');
     this.history.hidden = !history;
     if (history) {
-      this.title.textContent = `${history.name} over time`;
+      this.title.textContent = t`${history.name} over time`;
       renderHistory(this.chart, history.times, history.tracks, unit);
     }
   }

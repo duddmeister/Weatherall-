@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 /**
  * Small line drawings for the measuring guides. They are diagrams: plain
  * outlines, with the thing being described picked out in the person's colour.
@@ -26,12 +28,12 @@ export const ART = {
     `<rect class="a-hi-fill" x="30" y="40" width="200" height="22" rx="3"/>
      <rect class="a-hi" x="30" y="40" width="200" height="22" rx="3"/>
      ${ticks(38, 222, 40, 8)}
-     <text class="a-text" x="130" y="82" text-anchor="middle">a firm ruler for length</text>
+     <text class="a-text" x="130" y="82" text-anchor="middle">${t('a firm ruler for length')}</text>
      <circle class="a-hi" cx="262" cy="100" r="22"/>
      <circle class="a-hi" cx="262" cy="100" r="13"/>
      <path class="a-hi" d="M262,122 H150 a4,4 0 0 1 0,-10 H240"/>
-     <text class="a-text" x="150" y="140" text-anchor="middle">a soft tape for round things</text>`,
-    'A firm ruler and a soft tape measure',
+     <text class="a-text" x="150" y="140" text-anchor="middle">${t('a soft tape for round things')}</text>`,
+    t('A firm ruler and a soft tape measure'),
   ),
 
   /** Length: ruler along the top, pressed in to the bone, read at the tip. */
@@ -41,10 +43,10 @@ export const ART = {
      <rect class="a-hi" x="42" y="52" width="252" height="16" rx="2"/>
      ${ticks(50, 290, 52, 8)}
      <path class="a-arrow" d="M26,60 H40 M34,55 L40,60 L34,65"/>
-     <text class="a-text" x="8" y="42">press in</text>
+     <text class="a-text" x="8" y="42">${t('press in')}</text>
      <line class="a-dash" x1="274" x2="274" y1="46" y2="118"/>
-     <text class="a-text" x="274" y="38" text-anchor="middle">read here</text>`,
-    'A ruler lying along the top, its end pressed in against the body, read at the tip',
+     <text class="a-text" x="274" y="38" text-anchor="middle">${t('read here')}</text>`,
+    t('A ruler lying along the top, its end pressed in against the body, read at the tip'),
   ),
 
   /** Girth: a tape once round the middle of the shaft. */
@@ -53,19 +55,19 @@ export const ART = {
      <rect class="a-hi-fill" x="124" y="72" width="16" height="38" rx="4"/>
      <rect class="a-hi" x="124" y="72" width="16" height="38" rx="4"/>
      <path class="a-hi" d="M132,110 C132,128 150,134 176,134"/>
-     <text class="a-text" x="132" y="58" text-anchor="middle">once round the middle</text>`,
-    'A tape wrapped once around the middle of the shaft',
+     <text class="a-text" x="132" y="58" text-anchor="middle">${t('once round the middle')}</text>`,
+    t('A tape wrapped once around the middle of the shaft'),
   ),
 
   /** Stretched: held by the head and drawn out level. */
   stretch: frame(
     `${PROFILE}
      <path class="a-arrow" d="M282,91 H306 M299,85 L306,91 L299,97"/>
-     <text class="a-text" x="282" y="72" text-anchor="middle">draw it out gently</text>
+     <text class="a-text" x="282" y="72" text-anchor="middle">${t('draw it out gently')}</text>
      <rect class="a-hi-fill" x="42" y="118" width="252" height="14" rx="2"/>
      <rect class="a-hi" x="42" y="118" width="252" height="14" rx="2"/>
      ${ticks(50, 290, 118, 8)}`,
-    'A soft penis drawn out level by the head, with a ruler beside it',
+    t('A soft penis drawn out level by the head, with a ruler beside it'),
   ),
 
   /** A chest from the front with both tape lines; `on` picks out one or both. */
@@ -76,10 +78,10 @@ export const ART = {
        <path class="a-line" d="M214,62 C216,96 170,104 162,74"/>
        <path class="${on === 'under' ? 'a-soft' : 'a-hi'}" d="M90,84 C130,92 190,92 230,84"/>
        <path class="${on === 'bust' ? 'a-soft' : 'a-hi'}" d="M90,112 C130,118 190,118 230,112"/>
-       <text class="a-text" x="238" y="88">${on === 'under' ? '' : 'fullest part'}</text>
-       <text class="a-text" x="238" y="116">${on === 'bust' ? '' : 'under-bust'}</text>
-       <text class="a-text" x="82" y="${on === 'bust' ? 88 : 116}" text-anchor="end">${on === 'both' ? '' : 'level'}</text>`,
-      'A chest from the front with a tape around the fullest part and another directly under the breasts',
+       <text class="a-text" x="238" y="88">${on === 'under' ? '' : t('fullest part')}</text>
+       <text class="a-text" x="238" y="116">${on === 'bust' ? '' : t('under-bust')}</text>
+       <text class="a-text" x="82" y="${on === 'bust' ? 88 : 116}" text-anchor="end">${on === 'both' ? '' : t('level')}</text>`,
+      t('A chest from the front with a tape around the fullest part and another directly under the breasts'),
     ),
 
   /** A photo set up to be measured: the card beside it, both side-on to the camera. */
@@ -87,12 +89,12 @@ export const ART = {
     `${PROFILE}
      <rect class="a-hi-fill" x="92" y="22" width="86" height="40" rx="5"/>
      <rect class="a-hi" x="92" y="22" width="86" height="40" rx="5"/>
-     <text class="a-text" x="135" y="46" text-anchor="middle">card</text>
-     <text class="a-text" x="186" y="38">same distance from</text>
-     <text class="a-text" x="186" y="52">the camera as it is</text>
+     <text class="a-text" x="135" y="46" text-anchor="middle">${t('card')}</text>
+     <text class="a-text" x="186" y="38">${t('same distance from')}</text>
+     <text class="a-text" x="186" y="52">${t('the camera as it is')}</text>
      <line class="a-dash" x1="50" x2="50" y1="118" y2="140"/>
      <line class="a-dash" x1="274" x2="274" y1="118" y2="140"/>
      <path class="a-arrow" d="M50,132 H274 M57,127 L50,132 L57,137 M267,127 L274,132 L267,137"/>`,
-    'A bank card held beside the shaft, both seen from the side',
+    t('A bank card held beside the shaft, both seen from the side'),
   ),
 };

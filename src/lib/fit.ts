@@ -1,5 +1,6 @@
 import { UK_BANDS, UK_CUPS } from '../data/bust';
 import { CANAL } from '../data/vagina';
+import { t } from '../i18n';
 import { percentile } from './stats';
 
 /**
@@ -24,7 +25,7 @@ export function condomFit(erectGirthCm: number): CondomFit {
   const low = Math.round((erectGirthCm * 10) / 2.35);
   const high = Math.round((erectGirthCm * 10) / 2.2);
   const mid = (low + high) / 2;
-  const label = mid < 49.5 ? 'Snug fit' : mid < 55.5 ? 'Regular' : mid < 60.5 ? 'Large' : 'Extra large';
+  const label = mid < 49.5 ? t('Snug fit') : mid < 55.5 ? t('Regular') : mid < 60.5 ? t('Large') : t('Extra large');
   return { label, low, high };
 }
 
@@ -71,19 +72,29 @@ export function checkFit(measured: Bra, worn: Bra): FitCheck {
 /** The check in plain words. */
 export function fitAdvice(measured: Bra, worn: Bra): string {
   const c = checkFit(measured, worn);
-  if (c.band === 'right' && c.cups === 'right') {
-    return `The ${name(worn)} you wear matches what your measurements point to.`;
+  const w = name(worn);
+  const m = name(measured);
+  // Each case is a whole sentence, so that it can be put into another language as one.
+  switch (`${c.band}-${c.cups}`) {
+    case 'loose-small':
+      return t`Against your measurements, in the ${w} you wear the band is probably too loose, which lets it ride up at the back and leaves the straps doing the work, and the cups are probably too small. Try a ${m}.`;
+    case 'loose-big':
+      return t`Against your measurements, in the ${w} you wear the band is probably too loose, which lets it ride up at the back and leaves the straps doing the work, and the cups are probably too big. Try a ${m}.`;
+    case 'loose-right':
+      return t`Against your measurements, in the ${w} you wear the band is probably too loose, which lets it ride up at the back and leaves the straps doing the work. Try a ${m}.`;
+    case 'tight-small':
+      return t`Against your measurements, in the ${w} you wear the band is probably too tight, and the cups are probably too small. Try a ${m}.`;
+    case 'tight-big':
+      return t`Against your measurements, in the ${w} you wear the band is probably too tight, and the cups are probably too big. Try a ${m}.`;
+    case 'tight-right':
+      return t`Against your measurements, in the ${w} you wear the band is probably too tight. Try a ${m}.`;
+    case 'right-small':
+      return t`Against your measurements, in the ${w} you wear the cups are probably too small. Try a ${m}.`;
+    case 'right-big':
+      return t`Against your measurements, in the ${w} you wear the cups are probably too big. Try a ${m}.`;
+    default:
+      return t`The ${w} you wear matches what your measurements point to.`;
   }
-  const parts: string[] = [];
-  if (c.band === 'loose') {
-    parts.push('the band is probably too loose, which lets it ride up at the back and leaves the straps doing the work');
-  } else if (c.band === 'tight') {
-    parts.push('the band is probably too tight');
-  }
-  if (c.cups === 'small') parts.push('the cups are probably too small');
-  else if (c.cups === 'big') parts.push('the cups are probably too big');
-  const text = parts.join(', and ');
-  return `Against your measurements, in the ${name(worn)} you wear ${text}. Try a ${name(measured)}.`;
 }
 
 export interface InsideFit {

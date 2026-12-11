@@ -653,12 +653,28 @@ h2 {
 
 /* On a phone the three buttons run along the top and the legend sits under them, clear of the models' labels. */
 @media (max-width: 619px) {
+  /* One row, whatever the language: longer words scroll sideways and never wrap down onto the legend. */
   .stage-btns {
     left: 12px;
     flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
     gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .stage-btns::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stage-btns .stage-btn:first-child {
+    margin-left: auto;
+  }
+
+  .stage-btn {
+    flex: none;
+    white-space: nowrap;
   }
 
   .stage-btn {
