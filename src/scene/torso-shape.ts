@@ -415,3 +415,43 @@ export function sideVolumes(s: Shape): [number, number] {
   if (s.projection <= 0) return [0, 0];
   return [(mean * s.pL) / s.projection, (mean * s.pR) / s.projection];
 }
+
+/**
+ * The bust measurement at which the model holds a given volume in each breast, for a ribcage
+ * and a form. It is the reverse of measuring a shape's volume: volume only ever grows with the
+ * bust, so halving the range between a flat chest and a full one finds it.
+ * A volume of nothing gives the measurement of the bare chest. `limit` is the largest bust allowed.
+ */
+export function bustForVolume(under: number, volume: number, form: BustForm = EVEN, limit = 170): number {
+  const holds = (bust: number) => breastVolume(solveShape({ under, bust }, form));
+  // Nothing left: the tape then reads the bare chest, which is what a flat model measures.
+  if (volume <= 0.5) return bustTape(solveShape({ under, bust: under }, form));
+  const want = volume;
+  let lo = under;
+  let hi = Math.min(limit, under + 10);
+  while (hi < limit && holds(hi) < want) {
+    lo = hi;
+    hi = Math.min(limit, hi + 10);
+  }
+  let fhi = holds(hi) - want;
+  if (fhi < 0) return limit;
+  let flo = holds(lo) - want;
+  // Volume grows almost in a straight line with the bust, so false position (with the Illinois
+  // correction) lands within a millilitre in a few steps where halving would take a dozen.
+  let bust = hi;
+  for (let i = 0; i < 12; i++) {
+    bust = (lo * fhi - hi * flo) / (fhi - flo);
+    const f = holds(bust) - want;
+    if (Math.abs(f) < 0.5) break;
+    if (f < 0) {
+      lo = bust;
+      flo = f;
+      fhi /= 2;
+    } else {
+      hi = bust;
+      fhi = f;
+      flo /= 2;
+    }
+  }
+  return bust;
+}

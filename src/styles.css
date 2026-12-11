@@ -1069,6 +1069,11 @@ a.btn {
   cursor: pointer;
 }
 
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .btn-quiet {
   background: none;
   color: var(--ink);

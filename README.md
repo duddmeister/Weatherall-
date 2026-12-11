@@ -33,6 +33,9 @@ only thing stored is your own numbers in that browser's or app's local storage.
   measurements with a bell curve you can scrub.
 - **Fit results.** A condom size from erect girth; for bras, the nearest size, sister sizes, and a
   check of the size you wear against what you measure.
+- **What if** (breasts). Add or take away a volume from each side and see the measurements, bra
+  size and shape that would give, beside your own. An estimate from the model: it adds the volume
+  as natural breast, which is not how an implant sits, and it says so.
 - **Saved sets and history.** Keep named sets of measurements; the same name on different days
   draws as a line over time.
 - **Privacy.** A PIN (and fingerprint, in the Android app) that opens the app and locks it again

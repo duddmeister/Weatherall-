@@ -53,6 +53,8 @@ export interface BustState {
   form: BustForm;
   custom: BustSize;
   customLabel: string | null;
+  /** The "what if": millilitres to add to each breast, or to take away when negative. */
+  whatIf: number;
   /** The UK size the person actually wears, to check against what they measure. */
   worn: { band: number; cup: number } | null;
   compare: Compare;
@@ -140,6 +142,7 @@ export function defaults(): AppState {
       form: { skew: 0, spread: 0 },
       custom: { under: 75, bust: 88 },
       customLabel: null,
+      whatIf: 0,
       worn: null,
       compare: 'study',
       study: DEFAULT_BUST_STUDY,
@@ -259,6 +262,7 @@ export function load(): AppState {
       if (num(fm.spread)) s.bust.form.spread = clamp(fm.spread, [-1, 1]);
       if (compare(b.compare)) s.bust.compare = b.compare;
       if (typeof b.customLabel === 'string') s.bust.customLabel = b.customLabel.slice(0, 24);
+      if (num(b.whatIf)) s.bust.whatIf = clamp(Math.round(b.whatIf / 25) * 25, [-600, 800]);
       if (b.worn && num(b.worn.band) && num(b.worn.cup)) s.bust.worn = { band: b.worn.band, cup: b.worn.cup };
       if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
       if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
