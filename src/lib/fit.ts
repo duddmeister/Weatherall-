@@ -1,4 +1,6 @@
 import { UK_BANDS, UK_CUPS } from '../data/bust';
+import { CANAL } from '../data/vagina';
+import { percentile } from './stats';
 
 /**
  * Rules of thumb that turn measurements into something to shop with.
@@ -82,4 +84,31 @@ export function fitAdvice(measured: Bra, worn: Bra): string {
   else if (c.cups === 'big') parts.push('the cups are probably too big');
   const text = parts.join(', and ');
   return `Against your measurements, in the ${name(worn)} you wear ${text}. Try a ${name(measured)}.`;
+}
+
+export interface InsideFit {
+  /** How far past the average vagina's deepest point at rest an erect length would reach, or how far short of it. */
+  spare: number;
+  short: number;
+  /**
+   * Out of 100 women, how many have a resting depth this length covers: all the way to the
+   * deepest point, and as far as the cervix.
+   */
+  coversDepth: number;
+  coversCervix: number;
+}
+
+/**
+ * An erect length set against the resting depth of the vagina, as measured on MRI.
+ * The shares assume a bell-shaped spread around each average. Resting depth is the
+ * least it is: it lengthens with arousal, so these are the cautious figures.
+ */
+export function insideFit(erectLengthCm: number): InsideFit {
+  const over = erectLengthCm - CANAL.back.mean;
+  return {
+    spare: Math.max(0, over),
+    short: Math.max(0, -over),
+    coversDepth: percentile(erectLengthCm, CANAL.back.mean, CANAL.back.sd),
+    coversCervix: percentile(erectLengthCm, CANAL.front.mean, CANAL.front.sd),
+  };
 }

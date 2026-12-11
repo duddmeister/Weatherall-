@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
 import type { Guides } from './guides';
+import { CANAL } from '../data/vagina';
 import { len, type Unit } from '../lib/units';
 
-export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth' | 'rise';
+export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth' | 'rise' | 'inside';
 
 export const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'side', label: 'Side by side' },
@@ -11,6 +12,7 @@ export const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'overlay', label: 'Overlay' },
   { id: 'girth', label: 'Cross-section' },
   { id: 'rise', label: 'Flaccid to erect' },
+  { id: 'inside', label: 'Inside view' },
 ];
 
 /** What a layout needs to know about one model. */
@@ -56,6 +58,13 @@ export interface Layout {
   floor?: number;
   /** The middle of the person's own model, for a real-size view that cannot show everything. */
   focus?: [number, number];
+  /**
+   * The inside view: the person's model alone, drawn in a see-through canal of this depth
+   * whose entrance sits `gap` along from the model's base.
+   */
+  inside?: { depth: number; cervix: number; gap: number };
+  /** Extra pixels to keep clear above the box, for names that sit over it. */
+  padTop?: number;
   draw(g: Guides, unit: Unit): void;
 }
 
@@ -172,6 +181,54 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): 
         g.ruler(v(x0, 0.95), dir, v(0, -1), rulerLength, unit);
         g.dimension(v(x0, ya), v(x0 + a.length, ya), v(0, a.reach + 0.9), len(a.length, unit), 'you');
         g.dimension(v(x0, yb), v(x0 + b.length, yb), v(0, b.reach + 0.9), len(b.length, unit), 'ref');
+      },
+    };
+  }
+
+  if (view === 'inside') {
+    // The person's own model lying inside a canal the depth of an average vagina at rest, entrance at x = 0.
+    // A model longer than the canal is deep goes in as far as it can; the rest stays outside. The comparison
+    // is not drawn as a second model: its length is marked off underneath, from where its base would be.
+    const depth = CANAL.back.mean;
+    const cervix = CANAL.front.mean;
+    const gapA = Math.max(0, a.length - depth);
+    const gapB = Math.max(0, b.length - depth);
+    const out = Math.max(gapA, gapB);
+    // Room round the model for the wall of the canal, above it for the cervix, below it for the two lengths.
+    const r = a.reach + 0.8;
+    const y = r + 3.2;
+    const marks = y + r + 2.4;
+    const left = -(out + 1.3);
+    // Wide enough on the right for the name over the last line, however far the view has to zoom out.
+    const right = depth + Math.max(2.6, 0.2 * (out + depth + 1.3));
+    const dir = v(1, 0);
+    const under = v(0, -1);
+    const pose: Pose = { base: v(-gapA, y), dir, under };
+    return {
+      poses: [pose, pose],
+      slices: null,
+      box: { cx: (left + right) / 2, cy: (marks + 0.3) / 2, w: right - left, h: marks + 0.3 },
+      padX: 0,
+      // The names of the three marks sit above the box, in two rows.
+      padTop: 50,
+      azimuth: 0.14,
+      polar: 1.47,
+      ghost: false,
+      collide: false,
+      stand: 0,
+      focus: [a.length / 2 - gapA, y],
+      inside: { depth, cervix, gap: gapA },
+      draw(g, unit) {
+        // The ruler counts from the entrance: inward to the right, and back out to the left if anything is left over.
+        g.ruler(v(0, 0.95), dir, v(0, -1), Math.ceil(depth + 0.2) + 0.01, unit, out > 0.05 ? Math.ceil(out) + 0.01 : 0);
+        for (const x of [0, cervix, depth]) g.line(v(x, 1.55), v(x, marks));
+        // Each name sits over its own line. The middle one goes a row higher, so the three never
+        // run into each other on a narrow screen.
+        g.label(v(0, marks), 'entrance', 'note', 'c', 0, -13);
+        g.label(v(cervix, marks), `cervix ${len(cervix, unit)}`, 'note', 'c', 0, -37);
+        g.label(v(depth, marks), `deepest point ${len(depth, unit)}`, 'note', 'c', 0, -13);
+        g.dimension(v(-gapA, y), v(a.length - gapA, y), v(0, -(r + 0.3)), len(a.length, unit), 'you', 'c', 0.3);
+        g.dimension(v(-gapB, y), v(b.length - gapB, y), v(0, -(r + 1.15)), len(b.length, unit), 'ref', 'c', 0.72);
       },
     };
   }

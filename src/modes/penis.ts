@@ -9,7 +9,8 @@ import {
   type Firmness,
   type Reference,
 } from '../data/studies';
-import { condomFit } from '../lib/fit';
+import { CANAL, CANAL_SOURCES } from '../data/vagina';
+import { condomFit, insideFit } from '../lib/fit';
 import { cylinderVolume, percentDiff } from '../lib/stats';
 import { len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
@@ -81,11 +82,16 @@ export class PenisMode implements Mode {
   }
 
   setView(id: string): void {
-    this.app.update((s) => (s.penis.view = id as ViewId));
+    this.app.update((s) => {
+      s.penis.view = id as ViewId;
+      // The inside view is about an erection, so it brings those numbers up with it.
+      if (id === 'inside') s.penis.firmness = 'erect';
+    });
   }
 
   hint(): string {
     if (this.s.view === 'rise') return 'Press play, or drag the slider.';
+    if (this.s.view === 'inside') return 'An average vagina at rest. Drag to turn the view.';
     return this.s.view === 'girth'
       ? 'Drag to turn the view.'
       : 'Drag a model to bend it. Drag around it to turn the view.';
@@ -212,6 +218,20 @@ export class PenisMode implements Mode {
         <div class="pcts" data-pct></div>
       </section>
 
+      <section class="card" aria-labelledby="p-in">
+        <h2 id="p-in">Inside an average vagina</h2>
+        <div class="fit"><span class="fit-main" data-in-main></span><span class="fit-sub" data-in-sub></span></div>
+        <p class="pct-line" data-in-line></p>
+        <ul class="facts" data-in-facts></ul>
+        <p class="fine">
+          A drawing, not a scan. The canal is shown straight and at its average resting depth, from MRI of
+          ${CANAL.n} women aged 28 to 70 lying still and not aroused, which is the smallest it is. Real ones
+          curve, differ a great deal from one woman to the next, and change with arousal and position. The
+          shares assume a bell-shaped spread.
+        </p>
+        <button type="button" class="btn" data-in-show>Show the inside view</button>
+      </section>
+
       <section class="card" aria-labelledby="p-grow">
         <h2 id="p-grow">Flaccid to erect</h2>
         <dl class="study-figs figs-3" data-grow></dl>
@@ -296,6 +316,7 @@ export class PenisMode implements Mode {
     };
     this.q('[data-slides]').append(this.slides.curve.el, this.slides.side.el, this.slides.taper.el);
     this.q('[data-watch]').addEventListener('click', () => this.setView('rise'));
+    this.q('[data-in-show]').addEventListener('click', () => this.setView('inside'));
     this.q('[data-custom]').append(
       this.fields.refLength.el,
       this.fields.refGirth.el,
@@ -312,7 +333,13 @@ export class PenisMode implements Mode {
       ),
     );
 
-    pick(this.q('[data-firmness]'), (v) => this.app.update((s) => (s.penis.firmness = v as Firmness)));
+    pick(this.q('[data-firmness]'), (v) =>
+      this.app.update((s) => {
+        s.penis.firmness = v as Firmness;
+        // The inside view has no meaning soft, so leaving the erect numbers leaves it too.
+        if (s.penis.view === 'inside' && v !== 'erect') s.penis.view = 'side';
+      }),
+    );
     pick(this.q('[data-cut]'), (v) => this.app.update((s) => (s.penis.cut = v === 'cut')));
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.penis.compare = v as Compare)));
     const select = this.q<HTMLSelectElement>('[data-study]');
@@ -405,6 +432,7 @@ export class PenisMode implements Mode {
     );
 
     this.renderGrowth();
+    this.renderInside();
 
     // Condoms are fitted to erect girth, whichever state is on screen.
     const fit = condomFit(s.sizes.erect.girth);
@@ -462,6 +490,55 @@ export class PenisMode implements Mode {
 
   private wasRising = false;
 
+  /** The person's erect length against the resting depth of the vagina, whichever state is on screen. */
+  private renderInside(): void {
+    const u = this.app.state.unit;
+    const length = this.s.sizes.erect.length;
+    const fit = insideFit(length);
+    const depth = CANAL.back.mean;
+    const cervix = CANAL.front.mean;
+    const of100 = (p: number) => (p > 99 ? 'more than 99' : p < 1 ? 'fewer than 1' : `about ${Math.round(p)}`);
+
+    const longer = fit.spare > 0.05;
+    const level = !longer && fit.short <= 0.05;
+    this.q('[data-in-main]').textContent = longer
+      ? `${len(fit.spare, u)} to spare`
+      : level
+        ? 'A full fit'
+        : `${len(fit.short, u)} short`;
+    this.q('[data-in-sub]').textContent = longer
+      ? 'longer than the average vagina is deep'
+      : level
+        ? 'as long as the average vagina is deep'
+        : 'of the deepest point, at rest';
+
+    // The comparison model gets the same sentence, so the two can be read against each other.
+    const erect = resolveReference(this.s.study, 'erect');
+    const other =
+      this.s.compare === 'custom'
+        ? { name: this.s.customLabel ?? 'the custom size', length: this.s.custom.erect.length }
+        : { name: `the ${erect.study.label} average`, length: erect.length.mean };
+    const theirs = insideFit(other.length);
+    const beside =
+      theirs.spare > 0.05
+        ? `has ${len(theirs.spare, u)} to spare`
+        : theirs.short > 0.05
+          ? `stops ${len(theirs.short, u)} short`
+          : 'just reaches it';
+
+    this.q('[data-in-line]').textContent =
+      `Erect, you are ${len(length, u)} long. An average vagina at rest is ${len(depth, u)} to its deepest point, ` +
+      `with the cervix ${len(cervix, u)} in. Your length covers the whole resting depth of ${of100(fit.coversDepth)} in 100 women ` +
+      `and reaches the cervix in ${of100(fit.coversCervix)} in 100. For comparison, ${escapeHtml(other.name)} (${len(other.length, u)}) ${beside}.`;
+
+    const span = (r: [number, number]) => `${num(r[0], u)} to ${len(r[1], u)}`;
+    this.q('[data-in-facts]').innerHTML = `
+      <li><b>It is not a fixed size.</b> It lengthens with arousal, and measured with a probe, depth ran from ${span(CANAL.probed)} across 39 women.</li>
+      <li><b>It fits what is inside it.</b> At rest it is ${span(CANAL.restWidth)} across; filled, casts measured ${span(CANAL.filledWidth)}.</li>
+      <li><b>Nerve fibres are densest near the entrance</b> and thin out deeper in.</li>`;
+    this.q('[data-in-show]').hidden = this.s.view === 'inside';
+  }
+
   /** How the person's own numbers change from soft to erect, beside the study's averages. */
   private renderGrowth(): void {
     const { flaccid, erect } = this.s.sizes;
@@ -488,10 +565,10 @@ export class PenisMode implements Mode {
 
   sources(): Source[] {
     // Regional figures share their review's entry.
-    return STUDIES.filter((st) => !st.group).map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
+    return [...STUDIES.filter((st) => !st.group), ...CANAL_SOURCES].map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
   }
 
   smallPrint(): string {
-    return 'Every source measured adult men. Percentiles assume a bell-shaped spread around each study’s average, the same method the Veale nomograms use. This is for information, not diagnosis. If size is causing you distress or pain, a GP or urologist is the right person to ask.';
+    return 'Every size source measured adult men; the depths in the inside view were measured in adult women. Percentiles assume a bell-shaped spread around each study’s average, the same method the Veale nomograms use. This is for information, not diagnosis. If size is causing you distress or pain, a GP or urologist is the right person to ask.';
   }
 }

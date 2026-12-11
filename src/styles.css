@@ -12,6 +12,7 @@
   --you: #257de0;
   --ref: #f47230;
   --alt: #00b894;
+  --canal: #bf4a74;
   --stage-hi: #fbfcfd;
   --stage-lo: #cdd5db;
   --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', system-ui, sans-serif;
@@ -32,6 +33,7 @@
     --you: #338ced;
     --ref: #e76624;
     --alt: #00a888;
+    --canal: #ee8fb1;
     --stage-hi: #2b3640;
     --stage-lo: #0d1216;
   }
@@ -49,6 +51,7 @@
   --you: #338ced;
   --ref: #e76624;
   --alt: #00a888;
+  --canal: #ee8fb1;
   --stage-hi: #2b3640;
   --stage-lo: #0d1216;
 }
@@ -707,6 +710,23 @@ h2 {
 .fit-sub {
   color: var(--ink-2);
   font-size: 14px;
+}
+
+/* A short list of things worth knowing, under a result */
+
+.facts {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+.facts b {
+  color: var(--ink);
+  font-weight: 650;
 }
 
 /* Saved sets and their history */
