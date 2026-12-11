@@ -10,7 +10,8 @@ import {
   type Reference,
 } from '../data/studies';
 import { CANAL, CANAL_SOURCES } from '../data/vagina';
-import { condomFit, insideFit } from '../lib/fit';
+import { condomFit, insideFit, widthFit } from '../lib/fit';
+import { pointing, sight } from '../lib/sight';
 import { cylinderVolume, percentDiff } from '../lib/stats';
 import { len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
@@ -30,6 +31,7 @@ import {
   studyMeta,
   TapeField,
 } from '../ui/kit';
+import { renderWidths } from '../ui/chart';
 import type { App, Mode, Source } from './mode';
 
 /** Seconds for each part of the flaccid-to-erect loop. */
@@ -46,7 +48,7 @@ export class PenisMode implements Mode {
 
   private root!: HTMLElement;
   private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
-  private slides!: { curve: Slide; side: Slide; taper: Slide };
+  private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide };
   private saved!: SavedCard;
 
   /** The play control for the flaccid-to-erect view, which sits over the models. */
@@ -92,14 +94,15 @@ export class PenisMode implements Mode {
   hint(): string {
     if (this.s.view === 'rise') return 'Press play, or drag the slider.';
     if (this.s.view === 'inside') return 'An average vagina at rest. Drag to turn the view.';
+    if (this.s.view === 'own') return 'Left: what you see looking down. Right: what everyone else sees.';
     return this.s.view === 'girth'
       ? 'Drag to turn the view.'
       : 'Drag a model to bend it. Drag around it to turn the view.';
   }
 
   referenceLabel(): string {
-    // The flaccid-to-erect view shows one model only.
-    if (this.s.view === 'rise') return '';
+    // Two of the views show the person's own model only.
+    if (this.s.view === 'rise' || this.s.view === 'own') return '';
     if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : 'Custom size';
     return `${this.reference().study.label} average`;
   }
@@ -109,6 +112,11 @@ export class PenisMode implements Mode {
     const u = this.app.state.unit;
     const say = (m: Measurement) => `${len(m.length, u)} long, ${len(m.girth, u)} around`;
     if (s.view === 'rise') return [`Flaccid ${say(s.sizes.flaccid)}`, `Erect ${say(s.sizes.erect)}`];
+    if (s.view === 'own') {
+      const mine = s.sizes[s.firmness];
+      const seen = sight(mine.length, pointing(s.firmness, s.angle));
+      return [`You, ${s.firmness}: ${say(mine)}`, `Looking down, it looks ${len(seen.looks, u)} long`];
+    }
     const versus = this.s.compare === 'custom' ? (s.customLabel ?? 'Custom size') : `${this.reference().study.label} average`;
     return [`You, ${s.firmness}: ${say(s.sizes[s.firmness])}`, `${versus}: ${say(this.target(this.reference()))}`];
   }
@@ -222,14 +230,31 @@ export class PenisMode implements Mode {
         <h2 id="p-in">Inside an average vagina</h2>
         <div class="fit"><span class="fit-main" data-in-main></span><span class="fit-sub" data-in-sub></span></div>
         <p class="pct-line" data-in-line></p>
+        <h3 class="sub">Width</h3>
+        <div class="chart" data-in-widths></div>
+        <p class="pct-line" data-in-width></p>
         <ul class="facts" data-in-facts></ul>
         <p class="fine">
           A drawing, not a scan. The canal is shown straight and at its average resting depth, from MRI of
           ${CANAL.n} women aged 28 to 70 lying still and not aroused, which is the smallest it is. Real ones
           curve, differ a great deal from one woman to the next, and change with arousal and position. The
-          shares assume a bell-shaped spread.
+          shares assume a bell-shaped spread. Widths are side to side only, which is how they were measured:
+          the vagina is wider than it is deep front to back, while a penis is close to round.
         </p>
         <button type="button" class="btn" data-in-show>Show the inside view</button>
+      </section>
+
+      <section class="card" aria-labelledby="p-own">
+        <h2 id="p-own">From where you stand</h2>
+        <dl class="study-figs" data-own></dl>
+        <p class="pct-line" data-own-line></p>
+        <div class="slides" data-own-slide></div>
+        <p class="fine">
+          This is geometry, not a study. It assumes your eyes are 70 cm above the base and 10 cm in front of it,
+          as for a man of average height looking down; that a soft penis hangs 15° forward of straight down;
+          and that nothing is in the way. A belly, or a pad of fat over the pubic bone, hides more.
+        </p>
+        <button type="button" class="btn" data-own-show>Show your own view</button>
       </section>
 
       <section class="card" aria-labelledby="p-grow">
@@ -313,8 +338,21 @@ export class PenisMode implements Mode {
         say: (v) => (v === 0 ? 'even' : `${v > 0 ? 'tip' : 'base'} ${Math.round(Math.abs(v) * 14)}% thicker`),
         onInput: setShape('taper'),
       }),
+      angle: new Slide({
+        id: 'p-angle',
+        label: 'Which way it points when erect',
+        min: -30,
+        max: 70,
+        step: 5,
+        left: 'down',
+        right: 'up',
+        say: (v) => (v === 0 ? 'level' : `${Math.abs(v)}° ${v > 0 ? 'above' : 'below'} level`),
+        onInput: (v) => this.app.update((st) => (st.penis.angle = v)),
+      }),
     };
     this.q('[data-slides]').append(this.slides.curve.el, this.slides.side.el, this.slides.taper.el);
+    this.q('[data-own-slide]').append(this.slides.angle.el);
+    this.q('[data-own-show]').addEventListener('click', () => this.setView('own'));
     this.q('[data-watch]').addEventListener('click', () => this.setView('rise'));
     this.q('[data-in-show]').addEventListener('click', () => this.setView('inside'));
     this.q('[data-custom]').append(
@@ -373,6 +411,7 @@ export class PenisMode implements Mode {
     this.slides.curve.update(s.shape.curve);
     this.slides.side.update(s.shape.side);
     this.slides.taper.update(s.shape.taper);
+    this.slides.angle.update(s.angle);
 
     this.q('[data-study]').innerHTML = studyGroups()
       .map(
@@ -433,6 +472,7 @@ export class PenisMode implements Mode {
 
     this.renderGrowth();
     this.renderInside();
+    this.renderOwn();
 
     // Condoms are fitted to erect girth, whichever state is on screen.
     const fit = condomFit(s.sizes.erect.girth);
@@ -474,6 +514,7 @@ export class PenisMode implements Mode {
       view: s.view,
       tone: this.app.state.tone,
       rise: { soft: s.sizes.flaccid, hard: s.sizes.erect },
+      angle: pointing(s.firmness, s.angle),
     });
 
     // The play control belongs to one view. It starts by itself unless motion is unwelcome.
@@ -498,6 +539,7 @@ export class PenisMode implements Mode {
     const depth = CANAL.back.mean;
     const cervix = CANAL.front.mean;
     const of100 = (p: number) => (p > 99 ? 'more than 99' : p < 1 ? 'fewer than 1' : `about ${Math.round(p)}`);
+    const span = (r: [number, number]) => `${num(r[0], u)} to ${len(r[1], u)}`;
 
     const longer = fit.spare > 0.05;
     const level = !longer && fit.short <= 0.05;
@@ -531,12 +573,50 @@ export class PenisMode implements Mode {
       `with the cervix ${len(cervix, u)} in. Your length covers the whole resting depth of ${of100(fit.coversDepth)} in 100 women ` +
       `and reaches the cervix in ${of100(fit.coversCervix)} in 100. For comparison, ${escapeHtml(other.name)} (${len(other.length, u)}) ${beside}.`;
 
-    const span = (r: [number, number]) => `${num(r[0], u)} to ${len(r[1], u)}`;
     this.q('[data-in-facts]').innerHTML = `
       <li><b>It is not a fixed size.</b> It lengthens with arousal, and measured with a probe, depth ran from ${span(CANAL.probed)} across 39 women.</li>
       <li><b>It fits what is inside it.</b> At rest it is ${span(CANAL.restWidth)} across; filled, casts measured ${span(CANAL.filledWidth)}.</li>
       <li><b>Nerve fibres are densest near the entrance</b> and thin out deeper in.</li>`;
     this.q('[data-in-show]').hidden = this.s.view === 'inside';
+
+    // Girth, as a width, against the two ranges that were measured.
+    const girth = this.s.sizes.erect.girth;
+    const otherGirth = this.s.compare === 'custom' ? this.s.custom.erect.girth : erect.girth.mean;
+    const mine = widthFit(girth);
+    renderWidths(this.q('[data-in-widths]'), {
+      mine: mine.across,
+      theirs: widthFit(otherGirth).across,
+      theirsName: this.s.compare === 'custom' ? 'comparison' : 'average',
+      rest: CANAL.restWidth,
+      filled: CANAL.filledWidth,
+      unit: u,
+    });
+    const verdict = {
+      under: 'narrower than the vagina is at rest',
+      rest: 'about as wide as the vagina is at rest',
+      between: 'wider than the vagina is at rest, and narrower than it measured when filled',
+      filled: 'as wide as the vagina measured when filled',
+      over: 'wider than the widest of the casts',
+    }[mine.where];
+    this.q('[data-in-width]').textContent =
+      `Your erect girth of ${len(girth, u)} makes you ${len(mine.across, u)} across: ${verdict}. ` +
+      `At rest it measured ${span(CANAL.restWidth)} across; filled with casting material, ${span(CANAL.filledWidth)}.`;
+  }
+
+  /** How much of his own length a man sees looking down, soft and erect. */
+  private renderOwn(): void {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const soft = sight(s.sizes.flaccid.length, pointing('flaccid', s.angle));
+    const hard = sight(s.sizes.erect.length, pointing('erect', s.angle));
+    const pct = (r: number) => `${Math.round(r * 100)}%`;
+    this.q('[data-own]').innerHTML = `
+      <div><dt>Flaccid</dt><dd>looks ${len(soft.looks, u)}<small> of ${len(s.sizes.flaccid.length, u)}: ${pct(soft.ratio)}</small></dd></div>
+      <div><dt>Erect</dt><dd>looks ${len(hard.looks, u)}<small> of ${len(s.sizes.erect.length, u)}: ${pct(hard.ratio)}</small></dd></div>`;
+    this.q('[data-own-line]').textContent =
+      'Looking down, you see your own from nearly end-on, so it looks shorter than it is, most of all when soft. ' +
+      'Everyone else\u2019s you see from the side, at full length. That alone makes your own look smaller by comparison.';
+    this.q('[data-own-show]').hidden = s.view === 'own';
   }
 
   /** How the person's own numbers change from soft to erect, beside the study's averages. */

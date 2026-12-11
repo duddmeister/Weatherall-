@@ -21,6 +21,10 @@ only thing stored is your own numbers in that browser's or app's local storage.
 - **Inside view.** A see-through drawing of the erect model inside a vagina of average depth, with
   the entrance, the cervix and the deepest point marked, and a plain statement of how the length
   compares. It is there because worry about length is common and the measured depths are reassuring.
+  Girth gets the same treatment as a width, on a strip against the widths measured at rest and filled.
+- **Your own view.** The same model twice: as its owner sees it looking down, and as anyone else
+  sees it from the side. Looking down hides part of the length (most of it when soft), which is
+  one reason a man's own can look smaller to him than other people's.
 - **Real size.** Match a bank card to the screen once and the models can be shown at their true
   physical size.
 - **Objects for scale.** A battery, tennis ball, bank card, drinks can, phone or wine bottle can
@@ -146,6 +150,19 @@ Figures are in `src/data/vagina.ts`, from the published abstracts.
   study's scale: at rest the walls lie together.
 - The view is erect only: choosing it switches to the erect numbers, and leaving them leaves it.
 - No figure for depth when aroused is given, because the classic source for one could not be checked.
+- **Width compares side-to-side measurements only**, because that is what was measured: a girth
+  is turned into a width by dividing by π, and set against 2.6 to 3.3 cm at rest (Barnhart 2006)
+  and 4.8 to 6.3 cm filled (Pendergrass 1996). The vagina is wider than it is deep front to back,
+  so this is not a like-for-like comparison of circumference.
+
+### Your own view
+
+Geometry, with no study behind it. `src/lib/sight.ts` holds the assumptions: eyes 70 cm above the
+base of the penis and 10 cm in front of it (a man of average height looking down), a soft penis
+hanging 15° forward of straight down, and an erection at whatever angle the slider says (20° above
+level to start with). What shows is the part of the length that lies across the line of sight, so a
+14 cm erection at 20° looks about 12.9 cm, and a 9.6 cm soft penis about 3.5 cm. A belly or a pad
+of fat over the pubic bone hides more, and is not modelled. Both copies are drawn straight.
 
 ### Breast mode
 

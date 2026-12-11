@@ -113,3 +113,105 @@ export function renderDistribution(host: HTMLElement, d: Distribution): void {
   svg.addEventListener('pointerleave', hide);
   svg.addEventListener('pointercancel', hide);
 }
+
+export interface Widths {
+  mine: number;
+  theirs: number;
+  /** What the second marker is, in a word or two. */
+  theirsName: string;
+  /** Two measured ranges of width, low to high: at rest, and filled. */
+  rest: [number, number];
+  filled: [number, number];
+  unit: Unit;
+}
+
+/**
+ * A strip showing how wide something is against two measured ranges: where
+ * the two markers sit relative to the shaded bands is the whole message.
+ */
+export function renderWidths(host: HTMLElement, d: Widths): void {
+  const w = 340;
+  const h = 122;
+  const left = 12;
+  const right = 12;
+  const axis = 96;
+  const hi = Math.max(7, d.mine + 1, d.theirs + 1, d.filled[1] + 0.7);
+  const x = (v: number) => left + (Math.min(v, hi) / hi) * (w - left - right);
+  const f = (n: number) => n.toFixed(1);
+  const span = (r: [number, number]) => `${num(r[0], d.unit)}–${num(r[1], d.unit)}`;
+
+  const total = fromCm(hi, d.unit);
+  const step = [0.25, 0.5, 1, 2].find((s) => total / s <= 8) ?? 2;
+  let ticks = '';
+  for (let t = 0; t <= total + 1e-9; t += step) {
+    const tx = x(toCm(t, d.unit));
+    ticks += `<line class="c-tick" x1="${f(tx)}" x2="${f(tx)}" y1="${axis}" y2="${axis + 4}"/>`;
+    ticks += `<text class="c-num" x="${f(tx)}" y="${axis + 17}" text-anchor="middle">${step < 1 ? t.toFixed(2).replace(/0$/, '').replace(/\.0$/, '') : t}</text>`;
+  }
+  const band = (r: [number, number], name: string) => `
+      <rect class="c-band" x="${f(x(r[0]))}" y="26" width="${f(x(r[1]) - x(r[0]))}" height="${axis - 26}" rx="3"/>
+      <text class="c-label" x="${f((x(r[0]) + x(r[1])) / 2)}" y="18" text-anchor="middle">${name} ${span(r)}</text>`;
+  // The two names go on opposite sides of their markers when the values are close, so they never meet.
+  const mineRight = d.mine >= d.theirs;
+  const name = (v: number, y: number, text: string, cls: string, toRight: boolean) => {
+    const px = x(v);
+    const flip = toRight ? px > w - 110 : px > 110;
+    const start = toRight ? !flip : flip ? false : true;
+    return `<text class="c-label ${cls}" x="${f(start ? px + 10 : px - 10)}" y="${y + 4}" text-anchor="${start ? 'start' : 'end'}">${text}</text>`;
+  };
+
+  host.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" role="img"
+      aria-label="Width: you are ${len(d.mine, d.unit)} across and ${d.theirsName} is ${len(d.theirs, d.unit)}. The vagina measured ${span(d.rest)} ${d.unit} across at rest and ${span(d.filled)} ${d.unit} when filled.">
+      ${band(d.rest, 'at rest')}
+      ${band(d.filled, 'filled')}
+      <line class="c-axis" x1="${left}" x2="${w - right}" y1="${axis}" y2="${axis}"/>
+      ${ticks}
+      <text class="c-num" x="${w - right}" y="${axis - 6}" text-anchor="end">${d.unit} across</text>
+      <line class="c-stem" x1="${f(x(d.mine))}" x2="${f(x(d.mine))}" y1="${axis}" y2="50"/>
+      <circle class="c-dot" cx="${f(x(d.mine))}" cy="50" r="5.5"/>
+      ${name(d.mine, 50, `you ${num(d.mine, d.unit)}`, 'c-you', mineRight)}
+      <line class="c-stem c-stem-ref" x1="${f(x(d.theirs))}" x2="${f(x(d.theirs))}" y1="${axis}" y2="74"/>
+      <circle class="c-probe" cx="${f(x(d.theirs))}" cy="74" r="5"/>
+      ${name(d.theirs, 74, `${d.theirsName} ${num(d.theirs, d.unit)}`, '', !mineRight)}
+      <g class="c-hover" hidden><line class="c-cross" y1="22" y2="${axis}"/></g>
+      <rect class="c-hit" x="0" y="0" width="${w}" height="${h}"/>
+    </svg>
+    <div class="c-tip" hidden></div>`;
+
+  const svg = host.querySelector('svg')!;
+  const hover = host.querySelector<SVGGElement>('.c-hover')!;
+  const cross = host.querySelector<SVGLineElement>('.c-cross')!;
+  const tip = host.querySelector<HTMLElement>('.c-tip')!;
+  const within = (v: number, r: [number, number]) => v >= r[0] && v <= r[1];
+  const show = (e: PointerEvent) => {
+    const r = svg.getBoundingClientRect();
+    const px = Math.min(w - right, Math.max(left, ((e.clientX - r.left) / r.width) * w));
+    const v = ((px - left) / (w - left - right)) * hi;
+    cross.setAttribute('x1', f(px));
+    cross.setAttribute('x2', f(px));
+    hover.removeAttribute('hidden');
+    tip.hidden = false;
+    const where = within(v, d.rest)
+      ? 'as it rests'
+      : within(v, d.filled)
+        ? 'as measured filled'
+        : v < d.rest[0]
+          ? 'narrower than it rests'
+          : v < d.filled[0]
+            ? 'between rest and filled'
+            : 'wider than the casts';
+    tip.textContent = `${len(v, d.unit)} across · ${where}`;
+    const at = (px / w) * r.width;
+    tip.style.left = `${Math.min(r.width - 8, Math.max(8, at))}px`;
+    tip.dataset.side = at > r.width / 2 ? 'left' : 'right';
+  };
+  const hide = () => {
+    hover.setAttribute('hidden', '');
+    tip.hidden = true;
+  };
+  svg.addEventListener('pointermove', show);
+  svg.addEventListener('pointerdown', show);
+  svg.addEventListener('pointerleave', hide);
+  svg.addEventListener('pointercancel', hide);
+}

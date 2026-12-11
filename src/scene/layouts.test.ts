@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { computeLayout, VIEWS, type Size } from './layouts';
 import { CANAL } from '../data/vagina';
+import { sight } from '../lib/sight';
+import { Vector3 } from 'three';
 
 const size = (length: number, girth = 12): Size => {
   const reach = (girth / (2 * Math.PI)) * 1.16;
@@ -47,5 +49,50 @@ describe('inside view layout', () => {
     const l = computeLayout('inside', size(14), size(13.12));
     expect(l.collide).toBe(false);
     expect(l.ghost).toBe(false);
+  });
+});
+
+describe('own view layout', () => {
+  it('shows the same model twice: turned on the left, in profile on the right', () => {
+    const l = computeLayout('own', size(14), size(13.12), false, 20);
+    expect(l.twin).toBe(true);
+    expect(l.profile).toBe(true);
+    expect(l.turn![0]).not.toBeNull();
+    expect(l.turn![1]).toBeNull();
+    // Both point the same way in their own space.
+    expect(l.poses[0].dir.equals(l.poses[1].dir)).toBe(true);
+  });
+
+  it('turns the left one so that the screen shows exactly what the eyes would', () => {
+    for (const [length, angle] of [
+      [14, 20],
+      [9.6, -75],
+      [14, 60],
+      [12, 0],
+    ]) {
+      const l = computeLayout('own', size(length), size(13), false, angle);
+      const where = l.turn![0]!;
+      const toScene = (p: Vector3) => p.clone().applyQuaternion(where.q).add(where.at);
+      const base = toScene(l.poses[0].base);
+      const tip = toScene(l.poses[0].base.clone().addScaledVector(l.poses[0].dir, length));
+      // Seen square-on, its length on screen is the length the eyes see.
+      expect(Math.hypot(tip.x - base.x, tip.y - base.y)).toBeCloseTo(sight(length, angle).looks, 6);
+      // It points up the screen, away from the body, and straight: neither left nor right.
+      expect(tip.y).toBeGreaterThan(base.y);
+      expect(tip.x).toBeCloseTo(base.x, 6);
+    }
+  });
+
+  it('keeps the profile at its real length', () => {
+    const l = computeLayout('own', size(14), size(13), false, 20);
+    const tip = l.poses[1].base.clone().addScaledVector(l.poses[1].dir, 14);
+    expect(tip.distanceTo(l.poses[1].base)).toBeCloseTo(14, 9);
+    expect(l.poses[1].dir.y).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 9);
+  });
+
+  it('poses the turned one clear of the floor of its own space', () => {
+    const l = computeLayout('own', size(9.6), size(13), false, -75);
+    const tip = l.poses[0].base.clone().addScaledVector(l.poses[0].dir, 9.6);
+    expect(tip.y).toBeGreaterThan(3);
   });
 });

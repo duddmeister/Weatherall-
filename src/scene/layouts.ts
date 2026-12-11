@@ -1,9 +1,10 @@
-import { Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Guides } from './guides';
 import { CANAL } from '../data/vagina';
+import { sight } from '../lib/sight';
 import { len, type Unit } from '../lib/units';
 
-export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth' | 'rise' | 'inside';
+export type ViewId = 'side' | 'stack' | 'tips' | 'overlay' | 'girth' | 'rise' | 'inside' | 'own';
 
 export const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'side', label: 'Side by side' },
@@ -13,6 +14,7 @@ export const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'girth', label: 'Cross-section' },
   { id: 'rise', label: 'Flaccid to erect' },
   { id: 'inside', label: 'Inside view' },
+  { id: 'own', label: 'Your own view' },
 ];
 
 /** What a layout needs to know about one model. */
@@ -36,6 +38,11 @@ export interface Pose {
   under: Vector3;
   /** Which way the front of the body faces, when it is not simply the level one of `dir` and `under`. */
   front?: Vector3;
+}
+
+export interface Placement {
+  at: Vector3;
+  q: Quaternion;
 }
 
 export interface Layout {
@@ -65,6 +72,15 @@ export interface Layout {
   inside?: { depth: number; cervix: number; gap: number };
   /** Extra pixels to keep clear above the box, for names that sit over it. */
   padTop?: number;
+  /**
+   * A model that is shown turned as a whole, as if seen from somewhere else: where its own
+   * space sits in the scene. Its pose is then given in that space, where down is still down.
+   */
+  turn?: [Placement | null, Placement | null];
+  /** Both models are the person's own, at the same size. */
+  twin?: boolean;
+  /** The models are fixed to a plate at the side, as a body seen in profile. */
+  profile?: boolean;
   draw(g: Guides, unit: Unit): void;
 }
 
@@ -77,7 +93,9 @@ const v = (x: number, y: number, z = 0) => new Vector3(x, y, z);
  * Where everything goes for a view. With `hanging`, the standing views hang the
  * models from a rail instead, the way a soft penis actually sits.
  */
-export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false): Layout {
+export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, angle = 0): Layout {
+  if (view === 'own') return ownLayout(a, angle);
+
   const maxL = Math.max(a.length, b.length);
   const maxR = Math.max(a.reach, b.reach);
   const rulerLength = Math.ceil(maxL + 0.4) + 0.01;
@@ -368,6 +386,80 @@ export function riseLayout(soft: Size, hard: Size): Rise {
       draw() {
         // The numbers for this view sit in the control under the models.
       },
+    },
+  };
+}
+
+/**
+ * The person's own model twice over, the same size both times: on the left as
+ * he sees it looking down, on the right as anyone else sees it, from the side.
+ * `angle` is which way it points, in degrees above level.
+ *
+ * The left one is the same pose as the right, turned as a whole so that the
+ * screen looks along the line from his eyes: forward is up the screen, his
+ * right is the screen's right.
+ */
+function ownLayout(a: Size, angle: number): Layout {
+  const rad = (angle * Math.PI) / 180;
+  const dir = v(Math.cos(rad), Math.sin(rad));
+  const under = v(Math.sin(rad), -Math.cos(rad));
+  const L = a.length;
+  const seen = sight(L, angle);
+  const [sx, sy] = seen.dir;
+
+  // How much of its length lies up the screen once turned, either side of its middle.
+  const shows = (L / 2) * (Math.cos(rad) * -sy + Math.sin(rad) * sx);
+  // How far each copy reaches from the middle of its shaft: sideways, down (the tip, or the scrotum
+  // under the root, or for the turned one the scrotum on the body's side of it) and up (the tip, or
+  // the plate that stands for the body above the root).
+  const R = a.girth / (2 * Math.PI);
+  const rise = (L / 2) * Math.sin(rad);
+  const plate = 2 * (a.reach * 1.22 + 0.55) - 1.15 * R;
+  const around = L / 2 + a.reach + 0.6;
+  const below = Math.max(Math.abs(rise) + a.reach, rise + 0.6 * R + a.sacH, shows + 2 * a.sacD + 0.8) + 0.5;
+  const above = Math.max(Math.abs(rise) + a.reach, plate - rise, shows + a.reach) + 0.5;
+  const X = around + 0.9;
+  const foot = 1.2;
+  const cy = foot + 1.0 + below;
+  const top = cy + above;
+
+  // From the side: the middle of the shaft at (X, cy).
+  const sideBase = v(X, cy).addScaledVector(dir, -L / 2);
+  // From above: posed well clear of its own floor, then turned and set down at (-X, cy).
+  const ownBase = v(0, L + a.sacH + 4);
+  const q = new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeBasis(new Vector3(0, -sy, -sx), new Vector3(0, sx, -sy), new Vector3(1, 0, 0)),
+  );
+  const middle = ownBase.clone().addScaledVector(dir, L / 2).applyQuaternion(q);
+  const at = v(-X, cy).sub(middle);
+  return {
+    poses: [
+      { base: ownBase, dir, under, front: v(1, 0) },
+      { base: sideBase, dir, under, front: v(1, 0) },
+    ],
+    turn: [{ at, q }, null],
+    twin: true,
+    profile: true,
+    slices: null,
+    box: { cx: -0.9, cy: top / 2, w: 4 * around + 3.6, h: top },
+    padX: 0,
+    padTop: 30,
+    azimuth: 0,
+    polar: Math.PI / 2,
+    ghost: false,
+    collide: false,
+    stand: 0,
+    focus: [X, cy],
+    draw(g, unit) {
+      g.label(v(-X, top), 'looking down', 'note', 'c', 0, -13);
+      g.label(v(X, top), 'from the side', 'note', 'c', 0, -13);
+      // Each length is marked against its model and written underneath it, where there is room on any screen.
+      g.bracket(v(-X, cy - shows), v(-X, cy + shows), v(-(a.reach + 1.1), 0));
+      g.label(v(-X, foot), `looks ${len(seen.looks, unit)}`, 'you');
+      // The real length runs along the shaft, on the side away from the scrotum.
+      const off = v(-Math.sin(rad), Math.cos(rad)).multiplyScalar(a.reach + 0.9);
+      g.bracket(sideBase, sideBase.clone().addScaledVector(dir, L), off);
+      g.label(v(X, foot), `is ${len(L, unit)}`, 'you');
     },
   };
 }
