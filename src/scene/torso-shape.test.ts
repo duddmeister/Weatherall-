@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angles, breastVolume, bustTape, solveShape, underTape } from './torso-shape';
+import { angles, breastVolume, bustForVolume, bustTape, solveShape, underTape } from './torso-shape';
 
 // Measured on a finer outline than the solver itself uses.
 const phis = angles(360);
@@ -67,5 +67,43 @@ describe('chest model', () => {
       expect(v).toBeGreaterThan(last);
       last = v;
     }
+  });
+});
+
+describe('the bust for a given volume', () => {
+  const holds = (under: number, bust: number) => breastVolume(solveShape({ under, bust }));
+
+  it('undoes the volume of a shape', () => {
+    for (const [under, bust] of [
+      [70, 84],
+      [78, 95],
+      [90, 112],
+    ]) {
+      expect(bustForVolume(under, holds(under, bust))).toBeCloseTo(bust, 1);
+    }
+  });
+
+  it('gives a bigger bust for more volume, by about a cup for each 100 mL at this size', () => {
+    const start = bustForVolume(75, 500);
+    const more = bustForVolume(75, 800);
+    expect(more).toBeGreaterThan(start);
+    // Cups step every 2 cm; 300 mL comes to between two and four of them here.
+    expect(more - start).toBeGreaterThan(4);
+    expect(more - start).toBeLessThan(8);
+  });
+
+  it('comes down to the bare chest when nothing is left', () => {
+    const flat = bustForVolume(76, 0);
+    expect(holds(76, flat)).toBeLessThan(2);
+    // The bare chest is a little bigger round at the fullest part than under the bust.
+    expect(flat).toBeGreaterThan(79);
+    expect(flat).toBeLessThan(84);
+    // A hair more than nothing sits right beside it, not somewhere else on the flat part.
+    expect(bustForVolume(76, 3) - flat).toBeLessThan(0.6);
+    expect(bustForVolume(76, 3)).toBeGreaterThan(flat);
+  });
+
+  it('stops at the largest bust it is allowed', () => {
+    expect(bustForVolume(60, 50000, undefined, 170)).toBe(170);
   });
 });

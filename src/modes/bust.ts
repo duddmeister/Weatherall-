@@ -14,7 +14,7 @@ import { fitAdvice, sisterSizes } from '../lib/fit';
 import { logNormalPercentile, percentDiff, percentileLabel } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
-import { breastVolume, sideVolumes, solveShape, type BustSize } from '../scene/torso-shape';
+import { breastVolume, bustForVolume, sideVolumes, solveShape, type BustSize } from '../scene/torso-shape';
 import { BUST_LIMITS, clamp, type Compare } from '../state';
 import {
   differenceRows,
@@ -48,7 +48,10 @@ export class BustMode implements Mode {
 
   private root!: HTMLElement;
   private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField };
-  private slides!: { skew: Slide; spread: Slide };
+  private slides!: { skew: Slide; spread: Slide; whatIf: Slide };
+  /** The last "what if" worked out, kept so that dragging another control does not redo it. */
+  private ifKey = '';
+  private ifSize: BustSize = { under: 0, bust: 0 };
   private saved!: SavedCard;
 
   constructor(private readonly app: App) {
@@ -165,6 +168,20 @@ export class BustMode implements Mode {
         </div>
         <p class="pct-line" data-fit-advice></p>
         <p class="fine">UK sizes, read off the standard chart from your two measurements. Sister sizes hold the same cup volume on a different band. Brands cut differently, so treat this as where to start in a fitting room.</p>
+      </section>
+
+      <section class="card" aria-labelledby="b-if">
+        <h2 id="b-if">What if</h2>
+        <div class="slides" data-if-slide></div>
+        <dl class="study-figs figs-3" data-if></dl>
+        <p class="pct-line" data-if-line></p>
+        <button type="button" class="btn" data-if-show>Show it beside you</button>
+        <p class="fine">
+          An estimate from the model, for curiosity and for conversations, not for deciding on surgery. It adds
+          or removes the volume as natural breast on your own ribcage. An implant sits higher and rounder than
+          that, a reduction also lifts, and surgeons choose by the width of the chest and the tissue there, not
+          by volume alone. An implant's size in cc is the same number in mL.
+        </p>
       </section>`;
 
     this.saved = new SavedCard({
@@ -251,8 +268,29 @@ export class BustMode implements Mode {
         say: (v) => (v === 0 ? 'average' : v > 0 ? 'wider apart' : 'closer together'),
         onInput: setForm('spread'),
       }),
+      whatIf: new Slide({
+        id: 'b-if-by',
+        label: 'Add or remove, each side',
+        min: -600,
+        max: 800,
+        step: 25,
+        left: 'remove',
+        right: 'add',
+        say: (v) => (v === 0 ? 'no change' : `${v > 0 ? '+' : '−'}${Math.abs(v)} mL`),
+        onInput: (v) => this.app.update((s) => (s.bust.whatIf = v)),
+      }),
     };
     this.q('[data-slides]').append(this.slides.skew.el, this.slides.spread.el);
+    this.q('[data-if-slide]').append(this.slides.whatIf.el);
+    this.q('[data-if-show]').addEventListener('click', () =>
+      this.app.update((s) => {
+        const by = s.bust.whatIf;
+        if (by === 0) return;
+        s.bust.custom = { ...this.whatIf() };
+        s.bust.customLabel = `What if ${by > 0 ? '+' : '−'}${Math.abs(by)} mL`;
+        s.bust.compare = 'custom';
+      }),
+    );
     this.q('[data-custom-fields]').append(
       this.fields.refUnder.el,
       this.fields.refBust.el,
@@ -315,6 +353,8 @@ export class BustMode implements Mode {
     this.fields.refBust.update({ value: s.custom.bust, limits: BUST_LIMITS.bust, unit: u });
     this.slides.skew.update(Math.round(s.form.skew * 100));
     this.slides.spread.update(s.form.spread);
+    this.slides.whatIf.update(s.whatIf);
+    this.renderWhatIf();
 
     const mine = braSize(me.under, me.bust);
     const theirs = braSize(target.under, target.bust);
@@ -436,6 +476,45 @@ export class BustMode implements Mode {
       tone: this.app.state.tone,
       guides: this.app.state.guides,
     });
+  }
+
+  /** The measurements the person would have with the chosen volume added to, or taken from, each breast. */
+  private whatIf(): BustSize {
+    const s = this.s;
+    const key = `${s.size.under}|${s.size.bust}|${s.form.skew}|${s.form.spread}|${s.whatIf}`;
+    if (key !== this.ifKey) {
+      const now = breastVolume(solveShape(s.size, s.form));
+      const bust = s.whatIf === 0 ? s.size.bust : bustForVolume(s.size.under, Math.max(0, now + s.whatIf), s.form, BUST_LIMITS.bust[1]);
+      this.ifKey = key;
+      this.ifSize = { under: s.size.under, bust };
+    }
+    return this.ifSize;
+  }
+
+  private renderWhatIf(): void {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const by = s.whatIf;
+    const then = this.whatIf();
+    const before = solveShape(s.size, s.form);
+    const after = solveShape(then, s.form);
+    const sizeNow = braSize(s.size.under, s.size.bust).uk;
+    const sizeThen = braSize(then.under, then.bust).uk;
+    const fig = (name: string, value: string, from: string) =>
+      `<div><dt>${name}</dt><dd>${value}<small>${by === 0 ? '' : ` from ${from}`}</small></dd></div>`;
+    this.q('[data-if]').innerHTML =
+      fig('Bust', len(then.bust, u), len(s.size.bust, u)) +
+      fig('Size', `UK ${sizeThen}`, sizeNow) +
+      fig('Stands out', len(after.projection, u), len(before.projection, u));
+    const gone = by < 0 && breastVolume(after) < 5;
+    this.q('[data-if-line]').textContent =
+      by === 0
+        ? 'Move the slider to see what a different volume would do to your measurements and your size.'
+        : gone
+          ? `Taking ${Math.abs(by)} mL from each side is more than the model holds there: it leaves a flat chest, ${len(then.bust, u)} around.`
+          : `${by > 0 ? 'Adding' : 'Taking away'} ${Math.abs(by)} mL a side would take your bust from ${len(s.size.bust, u)} to about ${len(then.bust, u)}, ` +
+            `and your size from UK ${sizeNow} to about UK ${sizeThen}. Each breast would hold about ${vol(breastVolume(after), u)}.`;
+    this.q<HTMLButtonElement>('[data-if-show]').disabled = by === 0;
   }
 
   sources(): Source[] {
