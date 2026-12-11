@@ -26,6 +26,8 @@ const el = {
   guides: $<HTMLInputElement>('guides'),
   prop: $<HTMLSelectElement>('prop'),
   trueToggle: $<HTMLButtonElement>('true-toggle'),
+  hideToggle: $<HTMLButtonElement>('hide-toggle'),
+  hide: $<HTMLInputElement>('hide'),
   trueState: $('true-state'),
   sources: $('sources'),
   smallPrint: $('small-print'),
@@ -76,6 +78,9 @@ el.prop.innerHTML =
   '<option value="">None</option>' + PROPS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
 el.prop.addEventListener('change', () => app.update((s) => (s.prop = el.prop.value || null)));
 
+el.hide.addEventListener('change', () => app.update((s) => (s.hideNumbers = el.hide.checked)));
+el.hideToggle.addEventListener('click', () => app.update((s) => (s.hideNumbers = !s.hideNumbers)));
+
 // ── Real size: match a bank card to the screen once, then show the models at their true size ──
 
 const CARD = { width: 5.398, height: 8.56 };
@@ -114,8 +119,11 @@ el.trueToggle.addEventListener('click', () => {
 el.reset.addEventListener('click', () => {
   clear();
   const mode = app.state.mode;
+  const keep = { lock: app.state.lock, pxPerCm: app.state.pxPerCm };
   app.state = defaults();
-  app.update((s) => (s.mode = mode));
+  // Start the cards afresh too, so nothing half-chosen lingers in them.
+  mounted = null;
+  app.update((s) => Object.assign(s, keep, { mode }));
 });
 
 function render(): void {
@@ -145,6 +153,14 @@ function render(): void {
   el.prop.value = s.prop ?? '';
   const real = s.trueSize && s.pxPerCm !== null;
   $('app').classList.toggle('is-true', real);
+  $('app').classList.toggle('is-private', s.hideNumbers);
+  $('labels').classList.toggle('is-private', s.hideNumbers);
+  el.hide.checked = s.hideNumbers;
+  el.hideToggle.setAttribute('aria-pressed', String(s.hideNumbers));
+  el.hideToggle.textContent = s.hideNumbers ? 'Show numbers' : 'Hide numbers';
+  $('pin-state').textContent = s.lock ? 'on' : 'off';
+  $('pin-set').textContent = s.lock ? 'Change' : 'Set a PIN';
+  $('pin-remove').hidden = !s.lock;
   el.trueToggle.setAttribute('aria-pressed', String(real));
   el.trueToggle.textContent = real ? 'Leave real size' : 'Real size';
   el.trueState.textContent = s.pxPerCm ? 'calibrated' : 'not calibrated yet';
@@ -162,12 +178,123 @@ function render(): void {
   stage?.setTrueScale(real ? s.pxPerCm : null);
 }
 
-render();
+// ── PIN lock ────────────────────────────────────────────────────────────────
+// The PIN is kept only as a salted SHA-256. It guards the screen, not the storage.
 
-// A small hello on first load: the models sway once, which also shows they can be touched.
-if (stage && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  setTimeout(() => stage!.nudge(0.8), 450);
+const canHash = typeof crypto !== 'undefined' && !!crypto.subtle;
+async function hashPin(salt: string, pin: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${pin}`));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+const validPin = (pin: string) => /^\d{4,8}$/.test(pin);
+
+const lock = { box: $('lock'), pin: $<HTMLInputElement>('lock-pin'), msg: $('lock-msg'), forgot: $('lock-forgot') };
+let started = false;
+
+/** Cover the app until the PIN is entered. Nothing is drawn underneath before the first unlock. */
+function showLock(): void {
+  $('app').hidden = true;
+  lock.box.hidden = false;
+  lock.pin.value = '';
+  lock.msg.textContent = '';
+  lock.forgot.textContent = 'Forgot it? Erase everything';
+  delete lock.forgot.dataset.armed;
+  lock.pin.focus();
+}
+
+function unlock(): void {
+  lock.box.hidden = true;
+  $('app').hidden = false;
+  if (started) return;
+  started = true;
+  render();
+  // A small hello on first load: the models sway once, which also shows they can be touched.
+  if (stage && !matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => stage!.nudge(0.8), 450);
+}
+
+$('lock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const l = app.state.lock;
+  if (!l || (await hashPin(l.salt, lock.pin.value)) === l.hash) unlock();
+  else {
+    lock.msg.textContent = 'That is not the PIN.';
+    lock.pin.value = '';
+    lock.pin.focus();
+  }
+});
+lock.forgot.addEventListener('click', () => {
+  // There is no way to recover a PIN; the only way back in is to start again.
+  if (!lock.forgot.dataset.armed) {
+    lock.forgot.dataset.armed = '1';
+    lock.forgot.textContent = 'This deletes every saved number. Press again to erase.';
+    return;
+  }
+  clear();
+  app.state = defaults();
+  save(app.state);
+  mounted = null;
+  started = false;
+  unlock();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && app.state.lock && started) showLock();
+});
+
+// Setting, changing and removing the PIN share one small form.
+const pin = {
+  box: $('pin-sheet'),
+  title: $('pin-title'),
+  help: $('pin-help'),
+  a: $<HTMLInputElement>('pin-a'),
+  b: $<HTMLInputElement>('pin-b'),
+  msg: $('pin-msg'),
+  ok: $('pin-ok'),
+};
+let removing = false;
+const openPin = (remove: boolean) => {
+  removing = remove;
+  pin.title.textContent = remove ? 'Remove the PIN' : app.state.lock ? 'Change the PIN' : 'Set a PIN';
+  pin.help.textContent = remove
+    ? 'Enter the current PIN to turn the lock off.'
+    : 'Four to eight digits. You will need it every time you open the app. There is no way to recover it.';
+  pin.a.placeholder = remove ? 'Current PIN' : 'New PIN';
+  pin.b.hidden = remove;
+  pin.ok.textContent = remove ? 'Remove' : 'Save';
+  pin.a.value = pin.b.value = '';
+  pin.msg.textContent = '';
+  pin.box.hidden = false;
+  pin.a.focus();
+};
+$('pin-set').addEventListener('click', () => openPin(false));
+$('pin-remove').addEventListener('click', () => openPin(true));
+$('pin-cancel').addEventListener('click', () => (pin.box.hidden = true));
+$('pin-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (removing) {
+    const l = app.state.lock;
+    if (l && (await hashPin(l.salt, pin.a.value)) !== l.hash) {
+      pin.msg.textContent = 'That is not the PIN.';
+      return;
+    }
+    pin.box.hidden = true;
+    app.update((s) => (s.lock = null));
+    return;
+  }
+  if (!validPin(pin.a.value)) pin.msg.textContent = 'Use four to eight digits.';
+  else if (pin.a.value !== pin.b.value) pin.msg.textContent = 'The two do not match.';
+  else {
+    const salt = newSalt();
+    const hash = await hashPin(salt, pin.a.value);
+    pin.box.hidden = true;
+    app.update((s) => (s.lock = { salt, hash }));
+  }
+});
+const newSalt = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+// Without the browser's hashing there is no safe way to keep a PIN, so the option is not offered.
+$('pin-row').hidden = !canHash;
+
+if (app.state.lock && canHash) showLock();
+else unlock();
 
 // ── The Android app keeps itself up to date ─────────────────────────────────
 
