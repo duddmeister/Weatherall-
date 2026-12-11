@@ -331,6 +331,8 @@ export class SavedCard {
     onUse: (id: string) => void;
     onCompare: (id: string) => void;
     onDelete: (id: string) => void;
+    onShare: (id: string) => void;
+    onImport: () => void;
   }) {
     this.el.className = 'card';
     this.el.setAttribute('aria-labelledby', `${o.id}-h`);
@@ -342,6 +344,7 @@ export class SavedCard {
       </form>
       <p class="fine">Kept on this device only. Save under the same name on different days to see the change over time.</p>
       <div class="saved-list"></div>
+      <button type="button" class="btn btn-quiet" data-import>Add from a code</button>
       <div class="history" hidden>
         <h3></h3>
         <div class="chart"></div>
@@ -352,6 +355,7 @@ export class SavedCard {
     this.title = this.el.querySelector('h3')!;
     this.input = this.el.querySelector('input')!;
 
+    this.el.querySelector('[data-import]')!.addEventListener('click', () => o.onImport());
     this.el.querySelector('form')!.addEventListener('submit', (e) => {
       e.preventDefault();
       o.onSave(this.input.value.trim() || 'Me');
@@ -362,6 +366,7 @@ export class SavedCard {
       if (!b || !id) return;
       if (b.dataset.act === 'use') o.onUse(id);
       else if (b.dataset.act === 'compare') o.onCompare(id);
+      else if (b.dataset.act === 'share') o.onShare(id);
       else if (b.dataset.armed) o.onDelete(id);
       else {
         // Deleting takes a second press, so a slip of the finger costs nothing.
@@ -386,6 +391,7 @@ export class SavedCard {
           <div class="saved-acts">
             <button type="button" data-act="use">Use</button>
             <button type="button" data-act="compare">Compare</button>
+            <button type="button" data-act="share">Share</button>
             <button type="button" data-act="delete">Delete</button>
           </div>
         </div>`,

@@ -8,6 +8,8 @@ export interface App {
   update(change: (s: AppState) => void): void;
   /** Shared 3D materials, or null when 3D could not start. */
   kit: Kit | null;
+  /** Replace everything with a state read from a backup, keeping this phone's own PIN. */
+  restore(state: AppState): void;
 }
 
 export interface Source {

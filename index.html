@@ -95,10 +95,18 @@
                 <button type="button" class="btn btn-quiet" id="pin-remove" hidden>Remove</button>
               </div>
             </div>
+            <div class="look-row">
+              <span>Move or back up</span>
+              <div class="acts">
+                <button type="button" class="btn btn-quiet" id="backup-make">Backup code</button>
+                <button type="button" class="btn btn-quiet" id="backup-restore">Restore</button>
+              </div>
+            </div>
           </div>
           <p class="fine">
             The PIN stops the app being opened casually and locks it again whenever you leave it. It does not
-            encrypt what is stored on the device.
+            encrypt what is stored on the device. A backup code is everything in the app as one line of text,
+            to paste into the app on another phone.
           </p>
         </section>
 
@@ -238,6 +246,35 @@
             <button type="button" class="btn" id="photo-use-both">Use both</button>
           </div>
           <button type="button" class="link" id="photo-close">Close without using it</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet sheet-solid" id="code-out" role="dialog" aria-modal="true" aria-labelledby="code-out-title" hidden>
+      <div class="sheet-body">
+        <h2 id="code-out-title"></h2>
+        <p id="code-out-help"></p>
+        <div class="qr" id="code-out-qr" hidden></div>
+        <textarea id="code-out-text" class="code" rows="4" readonly aria-label="The code"></textarea>
+        <p id="code-out-msg" role="status"></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-quiet" id="code-out-close">Close</button>
+          <button type="button" class="btn btn-quiet" id="code-out-share" hidden>Share</button>
+          <button type="button" class="btn" id="code-out-copy">Copy</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet sheet-solid" id="code-in" role="dialog" aria-modal="true" aria-labelledby="code-in-title" hidden>
+      <div class="sheet-body">
+        <h2 id="code-in-title">Add from a code</h2>
+        <p>Paste a code here, or take a picture of the square code shown on the other phone.</p>
+        <textarea id="code-in-text" class="code" rows="4" placeholder="CALIBRE1…" aria-label="Code" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <p id="code-in-msg" role="status"></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-quiet" id="code-in-cancel">Cancel</button>
+          <label class="btn btn-quiet">Scan a code<input type="file" accept="image/*" capture="environment" id="code-in-scan" class="unseen" /></label>
+          <button type="button" class="btn" id="code-in-ok">Add</button>
         </div>
       </div>
     </div>

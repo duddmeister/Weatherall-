@@ -175,7 +175,7 @@ function readBust(into: BustSize, from: unknown): void {
   }
 }
 
-function readSaved(raw: unknown): Saved | null {
+export function readSaved(raw: unknown): Saved | null {
   const o = (raw ?? {}) as Partial<Saved>;
   if (typeof o.id !== 'string' || typeof o.name !== 'string' || !num(o.at)) return null;
   const base = { id: o.id, name: o.name.slice(0, 24), at: o.at };
@@ -217,58 +217,65 @@ function readSaved(raw: unknown): Saved | null {
   return null;
 }
 
+/**
+ * A whole state rebuilt from something that claims to be one: storage, or a backup code.
+ * Every field is checked and anything missing or out of range is left at its default.
+ */
+export function parseState(raw: unknown): AppState {
+  const s = defaults();
+  const o = (raw ?? {}) as Partial<AppState>;
+  if (o.mode === 'penis' || o.mode === 'bust') s.mode = o.mode;
+  if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
+  if (TONES.includes(o.tone as string)) s.tone = o.tone!;
+  if (typeof o.guides === 'boolean') s.guides = o.guides;
+  if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
+  if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
+  s.hideNumbers = o.hideNumbers === true;
+  if (o.lock && typeof o.lock.salt === 'string' && typeof o.lock.hash === 'string') {
+    s.lock = { salt: o.lock.salt, hash: o.lock.hash };
+  }
+  if (Array.isArray(o.saved)) s.saved = o.saved.map(readSaved).filter((x): x is Saved => x !== null).slice(-200);
+
+  const p = (o.penis ?? {}) as Partial<PenisState>;
+  if (FIRMNESS.includes(p.firmness as Firmness)) s.penis.firmness = p.firmness!;
+  readSizes(s.penis.sizes, p.sizes);
+  readSizes(s.penis.custom, p.custom);
+  if (compare(p.compare)) s.penis.compare = p.compare;
+  if (typeof p.customLabel === 'string') s.penis.customLabel = p.customLabel.slice(0, 24);
+  if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
+  if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
+  // The inside view only makes sense erect.
+  if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
+  if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
+  if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
+  const sh = (p.shape ?? {}) as Partial<PairShape>;
+  if (num(sh.curve)) s.penis.shape.curve = clamp(sh.curve, [-40, 40]);
+  if (num(sh.side)) s.penis.shape.side = clamp(sh.side, [-30, 30]);
+  if (num(sh.taper)) s.penis.shape.taper = clamp(sh.taper, [-1, 1]);
+  s.penis.edited = p.edited === true;
+
+  const b = (o.bust ?? {}) as Partial<BustState>;
+  readBust(s.bust.size, b.size);
+  readBust(s.bust.custom, b.custom);
+  const fm = (b.form ?? {}) as Partial<BustForm>;
+  if (num(fm.skew)) s.bust.form.skew = clamp(fm.skew, [-0.3, 0.3]);
+  if (num(fm.spread)) s.bust.form.spread = clamp(fm.spread, [-1, 1]);
+  if (compare(b.compare)) s.bust.compare = b.compare;
+  if (typeof b.customLabel === 'string') s.bust.customLabel = b.customLabel.slice(0, 24);
+  if (num(b.whatIf)) s.bust.whatIf = clamp(Math.round(b.whatIf / 25) * 25, [-600, 800]);
+  if (b.worn && num(b.worn.band) && num(b.worn.cup)) s.bust.worn = { band: b.worn.band, cup: b.worn.cup };
+  if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
+  if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
+  s.bust.edited = b.edited === true;
+  return s;
+}
+
 /** Saved state, checked field by field so a stale or damaged entry can never break the page. */
 export function load(): AppState {
   const s = defaults();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const o = JSON.parse(raw) as Partial<AppState>;
-      if (o.mode === 'penis' || o.mode === 'bust') s.mode = o.mode;
-      if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
-      if (TONES.includes(o.tone as string)) s.tone = o.tone!;
-      if (typeof o.guides === 'boolean') s.guides = o.guides;
-      if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
-      if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
-      s.hideNumbers = o.hideNumbers === true;
-      if (o.lock && typeof o.lock.salt === 'string' && typeof o.lock.hash === 'string') {
-        s.lock = { salt: o.lock.salt, hash: o.lock.hash };
-      }
-      if (Array.isArray(o.saved)) s.saved = o.saved.map(readSaved).filter((x): x is Saved => x !== null).slice(-200);
-
-      const p = (o.penis ?? {}) as Partial<PenisState>;
-      if (FIRMNESS.includes(p.firmness as Firmness)) s.penis.firmness = p.firmness!;
-      readSizes(s.penis.sizes, p.sizes);
-      readSizes(s.penis.custom, p.custom);
-      if (compare(p.compare)) s.penis.compare = p.compare;
-      if (typeof p.customLabel === 'string') s.penis.customLabel = p.customLabel.slice(0, 24);
-      if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
-      if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
-      // The inside view only makes sense erect.
-      if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
-      if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
-      if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
-      const sh = (p.shape ?? {}) as Partial<PairShape>;
-      if (num(sh.curve)) s.penis.shape.curve = clamp(sh.curve, [-40, 40]);
-      if (num(sh.side)) s.penis.shape.side = clamp(sh.side, [-30, 30]);
-      if (num(sh.taper)) s.penis.shape.taper = clamp(sh.taper, [-1, 1]);
-      s.penis.edited = p.edited === true;
-
-      const b = (o.bust ?? {}) as Partial<BustState>;
-      readBust(s.bust.size, b.size);
-      readBust(s.bust.custom, b.custom);
-      const fm = (b.form ?? {}) as Partial<BustForm>;
-      if (num(fm.skew)) s.bust.form.skew = clamp(fm.skew, [-0.3, 0.3]);
-      if (num(fm.spread)) s.bust.form.spread = clamp(fm.spread, [-1, 1]);
-      if (compare(b.compare)) s.bust.compare = b.compare;
-      if (typeof b.customLabel === 'string') s.bust.customLabel = b.customLabel.slice(0, 24);
-      if (num(b.whatIf)) s.bust.whatIf = clamp(Math.round(b.whatIf / 25) * 25, [-600, 800]);
-      if (b.worn && num(b.worn.band) && num(b.worn.cup)) s.bust.worn = { band: b.worn.band, cup: b.worn.cup };
-      if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
-      if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
-      s.bust.edited = b.edited === true;
-      return s;
-    }
+    if (raw) return parseState(JSON.parse(raw));
 
     // Numbers saved by the first version of the app, which had one mode.
     const old = localStorage.getItem(OLD_KEY);

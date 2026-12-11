@@ -28,13 +28,27 @@ android {
         }
     }
     signingConfigs {
-        // A debug key that lives in the repo, so every build is signed the same way and a new APK
-        // installs over the old one. It is public by design: fine for sideloading, not for a store.
+        // With nothing else given, a debug key that lives in the repo, so every build is signed the
+        // same way and a new APK installs over the old one. It is public by design: fine for
+        // sideloading, not for a store.
+        //
+        // A private key replaces it when one is passed in as these properties. The workflow sets
+        // them from repository secrets (see "Signing" in the README). An APK signed with a different
+        // key will not install over one already on a phone: the old one has to be removed first.
         shared {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+            def own = project.findProperty('calibreKeystore') ?: ''
+            def pass = project.findProperty('calibreKeystorePassword') ?: ''
+            if (own && pass && file(own).exists()) {
+                storeFile file(own)
+                storePassword pass
+                keyAlias project.findProperty('calibreKeyAlias') ?: 'calibre'
+                keyPassword project.findProperty('calibreKeyPassword') ?: pass
+            } else {
+                storeFile file('debug.keystore')
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
         }
     }
     buildTypes {
