@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Calibre</string>
     <string name="title_activity_main">Calibre</string>
+    <!-- The neutral name the app can go under on the home screen. -->
+    <string name="plain_name">Notes</string>
     <string name="package_name">io.github.duddmeister.calibre</string>
     <string name="custom_url_scheme">io.github.duddmeister.calibre</string>
 </resources>

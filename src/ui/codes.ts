@@ -85,6 +85,11 @@ function showCode(o: { title: string; help: string; text: string; qr: boolean })
   box.hidden = false;
 }
 
+/** Show some text to be copied by hand, where the page is not allowed to hand over a file. */
+export function showText(title: string, help: string, text: string): void {
+  showCode({ title, help, text, qr: false });
+}
+
 /** Show one saved set as a code and a QR code, to be read by the app on another phone. */
 export function shareSaved(e: Saved): void {
   showCode({

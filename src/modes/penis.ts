@@ -10,13 +10,13 @@ import {
   type Reference,
 } from '../data/studies';
 import { CANAL, CANAL_SOURCES } from '../data/vagina';
-import { condomFit, insideFit, widthFit } from '../lib/fit';
+import { condomFit, depthShare, growth, GROWER_GAIN_CM, insideFit, widthFit } from '../lib/fit';
 import { pointing, sight } from '../lib/sight';
-import { cylinderVolume, percentDiff } from '../lib/stats';
+import { cylinderVolume, percentDiff, percentile, percentileLabel } from '../lib/stats';
 import { fixed, len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
-import { clamp, LIMITS, type Compare, type Measurement } from '../state';
+import { clamp, DEPTH_LIMITS, LIMITS, type Compare, type Measurement } from '../state';
 import {
   differenceRows,
   escapeHtml,
@@ -37,8 +37,15 @@ import { renderWidths } from '../ui/chart';
 import { openGuide, type GuideStep } from '../ui/guide';
 import { openPhotoMeasure } from '../ui/photo';
 import { openCodeIn, shareSaved } from '../ui/codes';
-import type { App, Mode, Source } from './mode';
+import type { App, Mode, Source, SummarySection } from './mode';
 import { t, translateDom } from '../i18n';
+
+/** Where the cut-off for "grower" comes from. */
+const GROWER_SOURCE = {
+  cite: 'Yafi FA, Alzweri L, McCaslin IR, Libby RP, Sangkum P, Sikka SC, Hellstrom WJG. Int J Impot Res. 2018;30(6):287–291.',
+  title: 'Grower or shower? Predictors of change in penile length from the flaccid to erect state',
+  url: 'https://pubmed.ncbi.nlm.nih.gov/30068977/',
+};
 
 /** The three states as words inside a sentence. */
 const STATE: Record<Firmness, string> = { erect: t('erect'), flaccid: t('flaccid'), stretched: t('stretched') };
@@ -57,7 +64,7 @@ export class PenisMode implements Mode {
 
   private root!: HTMLElement;
   private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
-  private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide };
+  private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide; depth: Slide };
   private saved!: SavedCard;
 
   /** The play control for the flaccid-to-erect view, which sits over the models. */
@@ -102,7 +109,11 @@ export class PenisMode implements Mode {
 
   hint(): string {
     if (this.s.view === 'rise') return t('Press play, or drag the slider.');
-    if (this.s.view === 'inside') return t('An average vagina at rest. Drag to turn the view.');
+    if (this.s.view === 'inside') {
+      return this.s.depth === null
+        ? t('An average vagina at rest. Drag to turn the view.')
+        : t('A vagina of the depth you chose. Drag to turn the view.');
+    }
     if (this.s.view === 'own') return t('Left: what you see looking down. Right: what everyone else sees.');
     return this.s.view === 'girth' ? t('Drag to turn the view.') : t('Drag a model to bend it. Drag around it to turn the view.');
   }
@@ -235,12 +246,15 @@ export class PenisMode implements Mode {
       <section class="card" aria-labelledby="p-pct">
         <h2 id="p-pct">Where you fall</h2>
         <div class="pcts" data-pct></div>
+        <button type="button" class="link" data-help>What do these numbers mean?</button>
       </section>
 
       <section class="card" aria-labelledby="p-in">
         <h2 id="p-in">Inside an average vagina</h2>
         <div class="fit"><span class="fit-main" data-in-main></span><span class="fit-sub" data-in-sub></span></div>
         <p class="pct-line" data-in-line></p>
+        <div class="slides" data-in-depth></div>
+        <button type="button" class="link" data-in-reset hidden>Back to the average depth</button>
         <h3 class="sub">Width</h3>
         <div class="chart" data-in-widths></div>
         <p class="pct-line" data-in-width></p>
@@ -271,7 +285,12 @@ export class PenisMode implements Mode {
       <section class="card" aria-labelledby="p-grow">
         <h2 id="p-grow">Flaccid to erect</h2>
         <dl class="study-figs figs-3" data-grow></dl>
+        <p class="pct-line" data-grow-kind></p>
         <p class="fine" data-grow-note></p>
+        <p class="fine">
+          “Grower” and “shower” are from one clinic's study of 274 men being seen for erection problems, about
+          a quarter of whom were growers. They are labels, not a measure of anything that matters.
+        </p>
         <button type="button" class="btn" data-watch>Watch the change</button>
       </section>
 
@@ -312,6 +331,8 @@ export class PenisMode implements Mode {
         const e = this.app.state.saved.find((x) => x.id === id);
         if (e) shareSaved(e);
       },
+      onSummary: () => this.app.summary(),
+      onExport: () => this.app.exportSaved(),
       onImport: () =>
         openCodeIn({
           onSet: (saved) => this.app.update((s) => s.saved.push(saved)),
@@ -358,6 +379,17 @@ export class PenisMode implements Mode {
         say: (v) => (v === 0 ? t('even') : v > 0 ? t`tip ${Math.round(Math.abs(v) * 14)}% thicker` : t`base ${Math.round(Math.abs(v) * 14)}% thicker`),
         onInput: setShape('taper'),
       }),
+      depth: new Slide({
+        id: 'p-depth',
+        label: 'Depth to compare with',
+        min: DEPTH_LIMITS[0],
+        max: DEPTH_LIMITS[1],
+        step: 0.1,
+        left: 'shallower',
+        right: 'deeper',
+        say: (v) => (Math.abs(v - CANAL.back.mean) < 0.05 ? t`${len(v, this.app.state.unit)}, the average` : len(v, this.app.state.unit)),
+        onInput: (v) => this.app.update((st) => (st.penis.depth = Math.abs(v - CANAL.back.mean) < 0.05 ? null : v)),
+      }),
       angle: new Slide({
         id: 'p-angle',
         label: 'Which way it points when erect',
@@ -372,6 +404,8 @@ export class PenisMode implements Mode {
     };
     this.q('[data-slides]').append(this.slides.curve.el, this.slides.side.el, this.slides.taper.el);
     this.q('[data-own-slide]').append(this.slides.angle.el);
+    this.q('[data-in-depth]').append(this.slides.depth.el);
+    this.q('[data-in-reset]').addEventListener('click', () => this.app.update((st) => (st.penis.depth = null)));
     this.q('[data-own-show]').addEventListener('click', () => this.setView('own'));
     this.q('[data-guide]').addEventListener('click', () => openGuide(this.guide(), this.app.state.unit));
     this.q('[data-photo]').addEventListener('click', () =>
@@ -447,6 +481,7 @@ export class PenisMode implements Mode {
     this.slides.side.update(s.shape.side);
     this.slides.taper.update(s.shape.taper);
     this.slides.angle.update(s.angle);
+    this.slides.depth.update(s.depth ?? CANAL.back.mean);
 
     this.q('[data-study]').innerHTML = studyGroups()
       .map(
@@ -624,8 +659,10 @@ export class PenisMode implements Mode {
   private renderInside(): void {
     const u = this.app.state.unit;
     const length = this.s.sizes.erect.length;
-    const fit = insideFit(length);
-    const depth = CANAL.back.mean;
+    // The average depth, unless the person has set one of their own.
+    const own = this.s.depth !== null;
+    const depth = this.s.depth ?? CANAL.back.mean;
+    const fit = insideFit(length, depth);
     const cervix = CANAL.front.mean;
     const of100 = (p: number) => share(p, Math.round(p));
     const span = (r: [number, number]) => t`${num(r[0], u)} to ${len(r[1], u)}`;
@@ -637,11 +674,19 @@ export class PenisMode implements Mode {
       : level
         ? t('A full fit')
         : t`${len(fit.short, u)} short`;
-    this.q('[data-in-sub]').textContent = longer
-      ? t('longer than the average vagina is deep')
-      : level
-        ? t('as long as the average vagina is deep')
-        : t('of the deepest point, at rest');
+    this.q('[data-in-sub]').textContent = own
+      ? longer
+        ? t('longer than the depth you chose')
+        : level
+          ? t('as long as the depth you chose')
+          : t('of the depth you chose')
+      : longer
+        ? t('longer than the average vagina is deep')
+        : level
+          ? t('as long as the average vagina is deep')
+          : t('of the deepest point, at rest');
+    this.q('#p-in').textContent = own ? t('Inside a vagina of your chosen depth') : t('Inside an average vagina');
+    this.q('[data-in-reset]').hidden = !own;
 
     // The comparison model gets the same sentence, so the two can be read against each other.
     const erect = resolveReference(this.s.study, 'erect');
@@ -649,7 +694,7 @@ export class PenisMode implements Mode {
       this.s.compare === 'custom'
         ? { name: this.s.customLabel ?? t('the custom size'), length: this.s.custom.erect.length }
         : { name: t`the ${erect.study.label} average`, length: erect.length.mean };
-    const theirs = insideFit(other.length);
+    const theirs = insideFit(other.length, depth);
     const who = other.name;
     const beside =
       theirs.spare > 0.05
@@ -659,7 +704,9 @@ export class PenisMode implements Mode {
           : t`For comparison, ${who} (${len(other.length, u)}) just reaches it.`;
 
     this.q('[data-in-line]').textContent =
-      t`Erect, you are ${len(length, u)} long. An average vagina at rest is ${len(depth, u)} to its deepest point, with the cervix ${len(cervix, u)} in. Your length covers the whole resting depth of ${of100(fit.coversDepth)} in 100 women and reaches the cervix in ${of100(fit.coversCervix)} in 100.` +
+      (own
+        ? t`Erect, you are ${len(length, u)} long, against the depth of ${len(depth, u)} you chose. An average vagina at rest is ${len(CANAL.back.mean, u)} deep, and ${of100(depthShare(depth))} in 100 women are shallower than your choice.`
+        : t`Erect, you are ${len(length, u)} long. An average vagina at rest is ${len(depth, u)} to its deepest point, with the cervix ${len(cervix, u)} in. Your length covers the whole resting depth of ${of100(fit.coversDepth)} in 100 women and reaches the cervix in ${of100(fit.coversCervix)} in 100.`) +
       ' ' +
       beside;
 
@@ -721,6 +768,10 @@ export class PenisMode implements Mode {
       fig(t('Volume'), vol(v0, u), vol(v1, u), `×${fixed(v1 / v0, 1)}`);
     const soft = resolveReference(this.s.study, 'flaccid');
     const hard = resolveReference(this.s.study, 'erect');
+    const g = growth(flaccid.length, erect.length);
+    this.q('[data-grow-kind]').textContent = g.grower
+      ? t`By one study's cut-off, a gain of ${len(GROWER_GAIN_CM, u)} or more, you are a grower: yours gains ${len(g.gain, u)}.`
+      : t`By one study's cut-off, a gain of ${len(GROWER_GAIN_CM, u)} or more, you are a shower: yours gains ${len(g.gain, u)}.`;
     const same = soft.study.id === hard.study.id ? soft.study.label : 'Veale 2015';
     const a = soft.study.id === hard.study.id ? soft : resolveReference('veale2015', 'flaccid');
     const b = soft.study.id === hard.study.id ? hard : resolveReference('veale2015', 'erect');
@@ -728,9 +779,56 @@ export class PenisMode implements Mode {
       t`Uses the numbers you entered for each state. For comparison, the ${same} averages go from ${len(a.length.mean, u)} to ${len(b.length.mean, u)} in length (${grow(a.length.mean, b.length.mean)}) and from ${len(a.girth.mean, u)} to ${len(b.girth.mean, u)} in girth (${grow(a.girth.mean, b.girth.mean)}).`;
   }
 
+  summary(): SummarySection[] {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const ref = this.reference();
+    const target = this.target(ref);
+    const me = s.sizes[s.firmness];
+    const say = (m: Measurement) => t`${len(m.length, u)} long, ${len(m.girth, u)} around`;
+    const versus = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
+    const against = (mine: string, theirs: string, delta: string) => t`${mine} against ${theirs} (${delta})`;
+    const place = (v: number, m: { mean: number; sd: number }) => t`${percentileLabel(percentile(v, m.mean, m.sd))} percentile`;
+    const myVol = cylinderVolume(me.length, me.girth);
+    const refVol = cylinderVolume(target.length, target.girth);
+    const fit = condomFit(s.sizes.erect.girth);
+    const g = growth(s.sizes.flaccid.length, s.sizes.erect.length);
+    return [
+      {
+        title: t('Your measurements'),
+        rows: [
+          [t('Erect'), say(s.sizes.erect)],
+          [t('Flaccid'), say(s.sizes.flaccid)],
+          [t('Stretched'), say(s.sizes.stretched)],
+          [t('Flaccid to erect'), t`${signedLen(g.gain, u)} in length`],
+        ],
+      },
+      {
+        title: t`Compared with ${versus}, ${STATE[s.firmness]}`,
+        rows: [
+          [t('Length'), against(len(me.length, u), len(target.length, u), signedLen(me.length - target.length, u))],
+          [t('Girth'), against(len(me.girth, u), len(target.girth, u), signedLen(me.girth - target.girth, u))],
+          [t('Volume'), against(vol(myVol, u), vol(refVol, u), signedPct(percentDiff(myVol, refVol)))],
+        ],
+      },
+      {
+        title: t`Where you fall in ${ref.study.label}`,
+        rows: [
+          [t('Length'), place(me.length, ref.length)],
+          [t('Girth'), place(me.girth, ref.girth)],
+        ],
+        note: ref.study.population,
+      },
+      {
+        title: t('Condom fit'),
+        rows: [[fit.label, t`about ${fit.low} to ${fit.high} mm nominal width`]],
+      },
+    ];
+  }
+
   sources(): Source[] {
     // Regional figures share their review's entry.
-    return [...STUDIES.filter((st) => !st.group), ...CANAL_SOURCES].map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
+    return [...STUDIES.filter((st) => !st.group), ...CANAL_SOURCES, GROWER_SOURCE].map((st) => ({ title: st.title, cite: st.cite, url: st.url }));
   }
 
   smallPrint(): string {

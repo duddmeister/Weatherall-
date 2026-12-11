@@ -36,8 +36,13 @@ only thing stored is your own numbers in that browser's or app's local storage.
   stand beside the models.
 - **Differences**, absolute and as a percentage, including volume, and **percentiles** for both
   measurements with a bell curve you can scrub.
-- **Fit results.** A condom size from erect girth; for bras, the nearest size, sister sizes, and a
-  check of the size you wear against what you measure.
+- **Fit results.** A condom size from erect girth; for bras, the nearest size, sister sizes, a
+  check of the size you wear against what you measure, and the same size as France, Italy,
+  Australia and Japan write it.
+- **Your own shape, for breasts.** How they sit, higher or lower than usual for the size; and each
+  side measured for itself, from which the app works out how unlike the two are.
+- **A depth of your own** in the inside view, in place of the average.
+- **Grower or shower**, by the one published cut-off (a gain of 4 cm or more from soft to erect).
 - **What if** (breasts). Add or take away a volume from each side and see the measurements, bra
   size and shape that would give, beside your own. An estimate from the model: it adds the volume
   as natural breast, which is not how an implant sits, and it says so.
@@ -47,8 +52,14 @@ only thing stored is your own numbers in that browser's or app's local storage.
   and read by the app on another phone (scan it, or paste it). A backup code holds the whole app,
   except the PIN, for moving to a new phone.
 - **Privacy.** A PIN (and fingerprint, in the Android app) that opens the app and locks it again
-  when you leave it, and a switch that blurs every figure on screen.
-- **Save a picture** of the comparison to keep or send.
+  when you leave it, and a switch that blurs every figure on screen. In the Android app it also
+  stays out of screenshots and the list of recent apps, and can go under a plain name and icon.
+- **Save a picture** of the comparison to keep or send, or a **summary page**: one printable page
+  with the picture, the numbers and where they fall.
+- **Export** saved sets as a spreadsheet file, and (in the Android app) a **reminder** to measure
+  again every month or three.
+- **Light or dark**, or whichever the phone is set to, and a short page on **what the numbers
+  mean**.
 - **Five languages**: English, Spanish, French, German and Portuguese. The app starts in the
   phone's language when it has it, and the choice can be changed under Models.
 - **Touchable models**: drag to bend or move them and let go to watch them spring back, tap to knock
@@ -99,9 +110,21 @@ updates itself.
   again at every start (`purgeCaptures` in `src/native.ts`). The app does not ask for the camera
   permission: the phone's own camera app takes the picture. Some camera apps also keep their own
   copy, which the app cannot see or remove.
-- **Native extras:** fingerprint unlock (`@capgo/capacitor-native-biometric`) and the share sheet
-  for pictures (`@capacitor/share`, `@capacitor/filesystem`). `src/native.ts` wraps them so the web
-  version falls back to the PIN and to showing the picture.
+- **Native extras:** fingerprint unlock (`@capgo/capacitor-native-biometric`), the share sheet
+  for pictures and files (`@capacitor/share`, `@capacitor/filesystem`) and reminders
+  (`@capacitor/local-notifications`). `src/native.ts` wraps them so the web version falls back to
+  the PIN and to showing the picture, and hides what it cannot do.
+- **Out of sight:** the app's own small plugin (`PrivacyPlugin.java`) does two things. It sets
+  `FLAG_SECURE`, from the first frame, so the app cannot be screenshotted and shows as a blank
+  card in the list of recent apps; a switch under Privacy turns that off. And it swaps the app's
+  face on the home screen: the manifest declares two launcher aliases of the one activity, the
+  app's own and a plain one called Notes with a neutral icon, and only one is enabled at a time.
+  With the plain one on, the lock screen says only "Locked" and reminders do not name the app.
+  Some launchers take a few seconds to show the change, and may drop a shortcut placed by hand.
+- **Permissions:** internet (for the update check only), fingerprint, and, from the reminders
+  plugin, notifications (asked for when a reminder is first set), starting at boot (to put a
+  reminder back after a restart), wake lock and exact alarms. No camera, storage, contacts or
+  location permission is asked for.
 
 Building locally needs Node 24, JDK 21 and the Android SDK:
 
@@ -239,6 +262,14 @@ level to start with). What shows is the part of the length that lies across the 
 14 cm erection at 20° looks about 12.9 cm, and a 9.6 cm soft penis about 3.5 cm. A belly or a pad
 of fat over the pubic bone hides more, and is not modelled. Both copies are drawn straight.
 
+### Grower or shower
+
+One line under "Flaccid to erect". The cut-off is from Yafi et al. 2018 (*Int J Impot Res*
+30(6):287–291): among 274 men having a penile ultrasound for erection problems, the middle gain in
+length from flaccid to erect was 4.0 cm, and the authors called a gain of 4.0 cm or more a
+"grower" (26% of the men) and less a "shower". It is one clinic's sample and one arbitrary line,
+and the app says so.
+
 ### Breast mode
 
 Figures are in `src/data/bust.ts`.
@@ -264,6 +295,17 @@ Figures are in `src/data/bust.ts`.
   the chest model is calibrated on it (below).
 - **Bra sizes** follow the European standard (EN 13402), which defines them from the two tape
   measurements; UK and US labels are the usual chart equivalents. Brands cut differently.
+- **Other countries' sizes** are chart equivalents of the same size: France and Spain add 15 to
+  the European band, Italy counts bands from 1 at 65 cm, Australia uses its dress sizes (22 under
+  the UK band) with UK cups. Japan sizes the cup for itself, a letter for every 2.5 cm of bust
+  over under-bust with A at 10 cm, and writes it first. These are from the usual conversion
+  charts and the app's own arithmetic, not from a checked copy of each national standard.
+- **How they sit** scales the model's own sag for the size, from a tenth of it to nearly double.
+  It changes the shape and not the tape measurements, which the model still gives back exactly.
+- **Each side for itself:** a side is measured from the middle of the chest, over the fullest
+  part, to the middle of the back. The app finds the difference in size between the two breasts
+  at which the model's own two sides measure the same. Up to 60% difference; beyond that it gives
+  the most it can.
 - **Volume is the model's estimate, not a measurement.** The chest model is built so that a tape
   around it gives back exactly the two numbers entered (the tape bridges the gap between the breasts,
   as a real one does); the volume is what that shape holds. Its proportions are set against

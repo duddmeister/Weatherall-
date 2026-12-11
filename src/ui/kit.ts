@@ -331,6 +331,7 @@ export class SavedCard {
   private readonly chart: HTMLElement;
   private readonly title: HTMLElement;
   private readonly input: HTMLInputElement;
+  private readonly exportButton: HTMLButtonElement;
 
   constructor(o: {
     id: string;
@@ -340,6 +341,8 @@ export class SavedCard {
     onDelete: (id: string) => void;
     onShare: (id: string) => void;
     onImport: () => void;
+    onSummary: () => void;
+    onExport: () => void;
   }) {
     this.el.className = 'card';
     this.el.setAttribute('aria-labelledby', `${o.id}-h`);
@@ -351,7 +354,11 @@ export class SavedCard {
       </form>
       <p class="fine">Kept on this device only. Save under the same name on different days to see the change over time.</p>
       <div class="saved-list"></div>
-      <button type="button" class="btn btn-quiet" data-import>Add from a code</button>
+      <div class="row-btns">
+        <button type="button" class="btn btn-quiet" data-import>Add from a code</button>
+        <button type="button" class="btn btn-quiet" data-export>Export as a spreadsheet</button>
+        <button type="button" class="btn btn-quiet" data-summary>Summary page</button>
+      </div>
       <div class="history" hidden>
         <h3></h3>
         <div class="chart"></div>
@@ -363,6 +370,9 @@ export class SavedCard {
     this.input = this.el.querySelector('input')!;
 
     this.el.querySelector('[data-import]')!.addEventListener('click', () => o.onImport());
+    this.el.querySelector('[data-summary]')!.addEventListener('click', () => o.onSummary());
+    this.exportButton = this.el.querySelector<HTMLButtonElement>('[data-export]')!;
+    this.exportButton.addEventListener('click', () => o.onExport());
     this.el.querySelector('form')!.addEventListener('submit', (e) => {
       e.preventDefault();
       o.onSave(this.input.value.trim() || t('Me'));
@@ -404,6 +414,8 @@ export class SavedCard {
         </div>`,
       )
       .join('');
+    // There is nothing to put in a spreadsheet until something is saved.
+    this.exportButton.disabled = rows.length === 0;
     this.history.hidden = !history;
     if (history) {
       this.title.textContent = t`${history.name} over time`;

@@ -11,11 +11,11 @@ import {
 } from '../data/bust';
 import { METHOD_LABEL } from '../data/studies';
 import { fitAdvice, sisterSizes } from '../lib/fit';
-import { logNormalPercentile, percentDiff, percentileLabel } from '../lib/stats';
+import { logNormalPercentile, percentDiff, percentile, percentileLabel } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
-import { breastVolume, bustForVolume, sideVolumes, solveShape, type BustSize } from '../scene/torso-shape';
-import { BUST_LIMITS, clamp, type Compare } from '../state';
+import { breastVolume, bustForVolume, sideTapes, sideVolumes, skewForSides, solveShape, type BustSize } from '../scene/torso-shape';
+import { BUST_LIMITS, clamp, type AppState, type Compare } from '../state';
 import {
   differenceRows,
   escapeHtml,
@@ -34,8 +34,11 @@ import {
 import { ART } from '../ui/art';
 import { openGuide, type GuideStep } from '../ui/guide';
 import { openCodeIn, shareSaved } from '../ui/codes';
-import type { App, Mode, Source } from './mode';
+import type { App, Mode, Source, SummarySection } from './mode';
 import { t, translateDom } from '../i18n';
+
+/** How short and how long one side's measurement can be, in centimetres. */
+const SIDE_LIMITS: [number, number] = [25, 90];
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
 function settle(size: BustSize, changed: keyof BustSize): BustSize {
@@ -52,8 +55,8 @@ export class BustMode implements Mode {
   readonly exhibit: BustExhibit | null;
 
   private root!: HTMLElement;
-  private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField };
-  private slides!: { skew: Slide; spread: Slide; whatIf: Slide };
+  private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField; left: TapeField; right: TapeField };
+  private slides!: { skew: Slide; spread: Slide; sag: Slide; whatIf: Slide };
   /** The last "what if" worked out, kept so that dragging another control does not redo it. */
   private ifKey = '';
   private ifSize: BustSize = { under: 0, bust: 0 };
@@ -118,6 +121,18 @@ export class BustMode implements Mode {
         <details class="more">
           <summary>Your shape</summary>
           <div class="slides" data-slides></div>
+          <label class="look-row switch">
+            <span>Measure each side for itself</span>
+            <input type="checkbox" data-sides-on />
+          </label>
+          <div class="sides" data-side-box hidden>
+            <div class="fields" data-side-fields></div>
+            <p class="pct-line" data-sides-say></p>
+            <p class="fine">
+              For each side, hold the tape at the middle of your breastbone, take it over the fullest part of that
+              breast and on round to the middle of your back. The two add up to your bust.
+            </p>
+          </div>
           <p class="fine">These change your model only. What you compare against stays even.</p>
         </details>
         <div class="row-btns">
@@ -164,6 +179,7 @@ export class BustMode implements Mode {
       <section class="card" aria-labelledby="b-pct">
         <h2 id="b-pct">Where you fall</h2>
         <div class="pcts" data-pct></div>
+        <button type="button" class="link" data-help>What do these numbers mean?</button>
       </section>
 
       <section class="card" aria-labelledby="b-fit">
@@ -175,6 +191,12 @@ export class BustMode implements Mode {
           <select data-cup aria-label="Cup you wear"><option value="">Cup</option>${UK_CUPS.map((c, i) => `<option value="${i}">${c}</option>`).join('')}</select>
         </div>
         <p class="pct-line" data-fit-advice></p>
+        <h3 class="sub">The same size elsewhere</h3>
+        <dl class="sizes" data-fit-sizes></dl>
+        <p class="fine">
+          These are the usual chart equivalents of one size, not separate measurements. Japan sizes the cup for
+          itself, a letter for every 2.5 cm, so its letter can differ from the others.
+        </p>
         <p class="fine">UK sizes, read off the standard chart from your two measurements. Sister sizes hold the same cup volume on a different band. Brands cut differently, so treat this as where to start in a fitting room.</p>
       </section>
 
@@ -208,7 +230,7 @@ export class BustMode implements Mode {
         this.app.update((s) => {
           const e = s.saved.find((x) => x.id === id)?.bust;
           if (!e) return;
-          Object.assign(s.bust, structuredClone({ size: e.size, form: e.form }), { edited: true });
+          Object.assign(s.bust, structuredClone({ size: e.size, form: e.form }), { edited: true, sides: null });
         }),
       onCompare: (id) =>
         this.app.update((s) => {
@@ -223,6 +245,8 @@ export class BustMode implements Mode {
         const e = this.app.state.saved.find((x) => x.id === id);
         if (e) shareSaved(e);
       },
+      onSummary: () => this.app.summary(),
+      onExport: () => this.app.exportSaved(),
       onImport: () =>
         openCodeIn({
           onSet: (saved) => this.app.update((s) => s.saved.push(saved)),
@@ -244,7 +268,14 @@ export class BustMode implements Mode {
 
     const setMine = (key: keyof BustSize) => (cm: number) =>
       this.app.update((s) => {
-        s.bust.size = settle({ ...s.bust.size, [key]: cm }, key);
+        this.resize(s, settle({ ...s.bust.size, [key]: cm }, key));
+        s.bust.edited = true;
+      });
+    const setSide = (key: 'left' | 'right') => (cm: number) =>
+      this.app.update((s) => {
+        const now = s.bust.sides;
+        if (!now) return;
+        this.setSides(s, { ...now, [key]: clamp(cm, SIDE_LIMITS) });
         s.bust.edited = true;
       });
     const setCustom = (key: keyof BustSize) => (cm: number) =>
@@ -257,10 +288,26 @@ export class BustMode implements Mode {
       bust: new TapeField({ id: 'b-bust', label: 'Bust', soft: 'around the fullest part', tone: 'you', wide: true, onInput: setMine('bust') }),
       refUnder: new TapeField({ id: 'b-ref-under', label: 'Under-bust', tone: 'ref', wide: true, onInput: setCustom('under') }),
       refBust: new TapeField({ id: 'b-ref-bust', label: 'Bust', tone: 'ref', wide: true, onInput: setCustom('bust') }),
+      left: new TapeField({ id: 'b-left', label: 'Left side', tone: 'you', wide: true, onInput: setSide('left') }),
+      right: new TapeField({ id: 'b-right', label: 'Right side', tone: 'you', wide: true, onInput: setSide('right') }),
     };
+    this.q('[data-side-fields]').append(this.fields.left.el, this.fields.right.el);
+    const sidesOn = this.q<HTMLInputElement>('[data-sides-on]');
+    sidesOn.addEventListener('change', () =>
+      this.app.update((s) => {
+        if (!sidesOn.checked) {
+          s.bust.sides = null;
+          return;
+        }
+        // Start from what the model has now: its two sides as a tape would read them.
+        const [left] = sideTapes(solveShape(s.bust.size, s.bust.form));
+        const l = Math.round(left * 10) / 10;
+        this.setSides(s, { left: l, right: s.bust.size.bust - l });
+      }),
+    );
     this.q('[data-fields]').append(this.fields.under.el, this.fields.bust.el);
 
-    const setForm = (key: 'skew' | 'spread') => (v: number) =>
+    const setForm = (key: 'skew' | 'spread' | 'sag') => (v: number) =>
       this.app.update((s) => (s.bust.form = { ...s.bust.form, [key]: key === 'skew' ? v / 100 : v }));
     this.slides = {
       skew: new Slide({
@@ -285,6 +332,17 @@ export class BustMode implements Mode {
         say: (v) => (v === 0 ? t('average') : v > 0 ? t('wider apart') : t('closer together')),
         onInput: setForm('spread'),
       }),
+      sag: new Slide({
+        id: 'b-sag',
+        label: 'How they sit',
+        min: -1,
+        max: 1,
+        step: 0.1,
+        left: 'higher',
+        right: 'lower',
+        say: (v) => (v === 0 ? t('as usual for the size') : v > 0 ? t('lower') : t('higher')),
+        onInput: setForm('sag'),
+      }),
       whatIf: new Slide({
         id: 'b-if-by',
         label: 'Add or remove, each side',
@@ -297,7 +355,7 @@ export class BustMode implements Mode {
         onInput: (v) => this.app.update((s) => (s.bust.whatIf = v)),
       }),
     };
-    this.q('[data-slides]').append(this.slides.skew.el, this.slides.spread.el);
+    this.q('[data-slides]').append(this.slides.skew.el, this.slides.spread.el, this.slides.sag.el);
     this.q('[data-if-slide]').append(this.slides.whatIf.el);
     this.q('[data-guide]').addEventListener('click', () => openGuide(this.guide(), this.app.state.unit));
     this.q('[data-if-show]').addEventListener('click', () =>
@@ -336,7 +394,7 @@ export class BustMode implements Mode {
         this.app.update((s) => {
           const size = settle(fromBraSize(Number(band.value), Number(cup.value)), 'bust');
           if (key === 'mine') {
-            s.bust.size = size;
+            this.resize(s, size);
             s.bust.edited = true;
           } else {
             s.bust.custom = size;
@@ -374,6 +432,24 @@ export class BustMode implements Mode {
     this.fields.refBust.update({ value: s.custom.bust, limits: BUST_LIMITS.bust, unit: u });
     this.slides.skew.update(Math.round(s.form.skew * 100));
     this.slides.spread.update(s.form.spread);
+    this.slides.sag.update(s.form.sag ?? 0);
+
+    // With each side measured, the difference between them is worked out, not set by hand.
+    const halves = s.sides;
+    this.q<HTMLInputElement>('[data-sides-on]').checked = halves !== null;
+    this.q('[data-side-box]').hidden = halves === null;
+    this.slides.skew.el.hidden = halves !== null;
+    if (halves) {
+      this.fields.left.update({ value: halves.left, limits: SIDE_LIMITS, unit: u });
+      this.fields.right.update({ value: halves.right, limits: SIDE_LIMITS, unit: u });
+      const by = Math.round(Math.abs(s.form.skew) * 100);
+      this.q('[data-sides-say]').textContent =
+        by === 0
+          ? t('By these, the two sides are the same size.')
+          : s.form.skew > 0
+            ? t`By these, your left is about ${by}% larger than your right.`
+            : t`By these, your right is about ${by}% larger than your left.`;
+    }
     this.slides.whatIf.update(s.whatIf);
     this.renderWhatIf();
 
@@ -425,6 +501,19 @@ export class BustMode implements Mode {
     ]);
 
     this.q('[data-fit-size]').textContent = `UK ${mine.uk}`;
+    this.q('[data-fit-sizes]').innerHTML = (
+      [
+        ['UK', mine.uk],
+        ['US', mine.us],
+        ['EU', mine.eu],
+        [t('France, Spain'), mine.fr],
+        [t('Italy'), mine.it],
+        [t('Australia'), mine.au],
+        [t('Japan'), mine.jp],
+      ] as const
+    )
+      .map(([where, size]) => `<div><dt>${where}</dt><dd>${size}</dd></div>`)
+      .join('');
     const sisters = sisterSizes(mine);
     this.q('[data-fit-sisters]').textContent =
       sisters.length === 2 ? t`sister sizes ${sisters[0]} and ${sisters[1]}` : sisters.length === 1 ? t`sister size ${sisters[0]}` : '';
@@ -500,6 +589,27 @@ export class BustMode implements Mode {
     });
   }
 
+  /** Change the person's two measurements. If each side is measured, the sides keep their share of the new bust. */
+  private resize(s: AppState, size: BustSize): void {
+    const sides = s.bust.sides;
+    s.bust.size = size;
+    if (!sides) return;
+    const scale = size.bust / (sides.left + sides.right);
+    this.setSides(s, { left: sides.left * scale, right: sides.right * scale });
+  }
+
+  /** Take the two sides as measured: they make the bust, and their difference sets how unlike the breasts are. */
+  private setSides(s: AppState, sides: { left: number; right: number }): void {
+    const size = settle({ under: s.bust.size.under, bust: sides.left + sides.right }, 'bust');
+    // If the sum had to be brought within the limits, bring the sides with it.
+    const scale = size.bust / (sides.left + sides.right);
+    const left = Math.round(sides.left * scale * 100) / 100;
+    const right = Math.round((size.bust - left) * 100) / 100;
+    s.bust.sides = { left, right };
+    s.bust.size = size;
+    s.bust.form = { ...s.bust.form, skew: skewForSides(size.under, left, right, s.bust.form) };
+  }
+
   /** The steps for taking the two tape measurements, each writing its number as it goes. */
   private guide(): GuideStep[] {
     const field = (key: keyof BustSize, label: string) => ({
@@ -507,7 +617,7 @@ export class BustMode implements Mode {
       get: () => this.app.state.bust.size[key],
       set: (cm: number) =>
         this.app.update((s) => {
-          s.bust.size = settle({ ...s.bust.size, [key]: cm }, key);
+          this.resize(s, settle({ ...s.bust.size, [key]: cm }, key));
           s.bust.edited = true;
         }),
       limits: BUST_LIMITS[key],
@@ -576,6 +686,53 @@ export class BustMode implements Mode {
             ? t`Adding ${Math.abs(by)} mL a side would take your bust from ${len(s.size.bust, u)} to about ${len(then.bust, u)}, and your size from UK ${sizeNow} to about UK ${sizeThen}. Each breast would hold about ${vol(breastVolume(after), u)}.`
             : t`Taking away ${Math.abs(by)} mL a side would take your bust from ${len(s.size.bust, u)} to about ${len(then.bust, u)}, and your size from UK ${sizeNow} to about UK ${sizeThen}. Each breast would hold about ${vol(breastVolume(after), u)}.`;
     this.q<HTMLButtonElement>('[data-if-show]').disabled = by === 0;
+  }
+
+  summary(): SummarySection[] {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const ref = resolveBust(s.study);
+    const target = this.target(ref);
+    const me = s.size;
+    const mine = braSize(me.under, me.bust);
+    const versus = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
+    const against = (a: string, b: string, delta: string) => t`${a} against ${b} (${delta})`;
+    const place = (v: number, m: { mean: number; sd: number }) => t`${percentileLabel(percentile(v, m.mean, m.sd))} percentile`;
+    const myVol = breastVolume(solveShape(me, s.form));
+    const refVol = breastVolume(solveShape(target));
+    return [
+      {
+        title: t('Your measurements'),
+        rows: [
+          [t('Under-bust'), len(me.under, u)],
+          [t('Bust'), len(me.bust, u)],
+          [t('Volume, one breast'), t`about ${vol(myVol, u)}, estimated`],
+        ],
+      },
+      {
+        title: t('Bra fit'),
+        rows: [
+          ['UK · US · EU', `${mine.uk} · ${mine.us} · ${mine.eu}`],
+          [t('The same size elsewhere'), `${t('France, Spain')} ${mine.fr} · ${t('Italy')} ${mine.it} · ${t('Australia')} ${mine.au} · ${t('Japan')} ${mine.jp}`],
+        ],
+      },
+      {
+        title: t`Compared with ${versus}`,
+        rows: [
+          [t('Under-bust'), against(len(me.under, u), len(target.under, u), signedLen(me.under - target.under, u))],
+          [t('Bust'), against(len(me.bust, u), len(target.bust, u), signedLen(me.bust - target.bust, u))],
+          [t('Volume, one breast'), against(vol(myVol, u), vol(refVol, u), signedVol(myVol - refVol, u))],
+        ],
+      },
+      {
+        title: t`Where you fall in ${ref.study.label}`,
+        rows: [
+          [t('Under-bust'), place(me.under, ref.under)],
+          [t('Bust'), place(me.bust, ref.bust)],
+        ],
+        note: ref.study.population,
+      },
+    ];
   }
 
   sources(): Source[] {

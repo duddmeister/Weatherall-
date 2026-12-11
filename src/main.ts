@@ -10,9 +10,24 @@ import { PROPS } from './scene/props';
 import { Stage } from './scene/stage';
 import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
-import { askFingerprint, canShare, fingerprintAvailable, purgeCaptures, sharePicture } from './native';
+import {
+  askFingerprint,
+  canShare,
+  fingerprintAvailable,
+  isPlain,
+  privacyAvailable,
+  purgeCaptures,
+  remindersAvailable,
+  setPlain,
+  setReminder,
+  setSecure,
+  shareFile,
+  sharePicture,
+} from './native';
 import { chosen, lang, LANGS, setLang, t, translateDom, type Lang } from './i18n';
-import { backupAll, openCodeIn } from './ui/codes';
+import { toCsv } from './lib/export';
+import { backupAll, openCodeIn, showText } from './ui/codes';
+import { drawSummary } from './ui/summary';
 import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -58,6 +73,39 @@ const app: App = {
     change(app.state);
     save(app.state);
     render();
+  },
+  summary() {
+    const mode = modes[app.state.mode];
+    const css = getComputedStyle(document.documentElement);
+    const page = drawSummary({
+      heading: 'Calibre',
+      date: new Date().toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' }),
+      picture: stage ? stage.snapshot([], false) : null,
+      sections: mode.summary(),
+      foot: mode.smallPrint(),
+      fonts: { display: css.getPropertyValue('--font-display'), body: css.getPropertyValue('--font-body') },
+    });
+    showPicture(page.toDataURL('image/png'), t('Your summary'), 'calibre-summary.png');
+  },
+  exportSaved() {
+    // The mark at the start tells a spreadsheet the file is UTF-8, so names with accents survive.
+    const csv = '\ufeff' + toCsv(app.state.saved);
+    const byHand = () =>
+      showText(t('Your saved sets'), t('Copy this and paste it into a spreadsheet, or into a file whose name ends in .csv.'), csv.slice(1));
+    if (canShare()) {
+      void shareFile('calibre.csv', csv).then((ok) => {
+        if (!ok) byHand();
+      });
+    } else if ('claude' in window) {
+      // Inside the Claude viewer a page cannot hand over a file.
+      byHand();
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'calibre.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
   },
   restore(state) {
     // The PIN belongs to this phone, and so does the size of its screen.
@@ -110,12 +158,14 @@ const picture = {
   help: $('picture-help'),
   download: $<HTMLAnchorElement>('picture-download'),
   share: $<HTMLButtonElement>('picture-share'),
+  /** What the file is called when it is saved or shared. */
+  name: 'calibre.png',
 };
-$('picture').addEventListener('click', () => {
-  if (!stage) return;
-  // With numbers hidden the picture carries none either.
-  const hidden = app.state.hideNumbers;
-  const url = stage.snapshot(hidden ? [] : [...modes[app.state.mode].caption(), 'Calibre'], hidden).toDataURL('image/png');
+/** Put a picture in the sheet that offers it for saving or sending. */
+function showPicture(url: string, title: string, name: string): void {
+  $('picture-title').textContent = title;
+  picture.name = name;
+  picture.download.download = name;
   picture.img.src = url;
   // Inside the Claude viewer a page cannot start a download, so only the picture itself is offered there.
   const framed = 'claude' in window;
@@ -128,10 +178,17 @@ $('picture').addEventListener('click', () => {
       ? t('Press and hold the picture (or right-click it) to save it.')
       : t('Download it, or press and hold the picture to save it.');
   picture.box.hidden = false;
+}
+$('picture').addEventListener('click', () => {
+  if (!stage) return;
+  // With numbers hidden the picture carries none either.
+  const hidden = app.state.hideNumbers;
+  const url = stage.snapshot(hidden ? [] : [...modes[app.state.mode].caption(), 'Calibre'], hidden).toDataURL('image/png');
+  showPicture(url, t('Your picture'), 'calibre.png');
 });
 $('picture-close').addEventListener('click', () => (picture.box.hidden = true));
 picture.share.addEventListener('click', async () => {
-  if (!(await sharePicture(picture.img.src, 'calibre.png'))) {
+  if (!(await sharePicture(picture.img.src, picture.name))) {
     picture.help.textContent = t('The share sheet did not open. Press and hold the picture to save it instead.');
   }
 });
@@ -211,6 +268,12 @@ function render(): void {
   $('app').classList.toggle('is-private', s.hideNumbers);
   $('labels').classList.toggle('is-private', s.hideNumbers);
   el.hide.checked = s.hideNumbers;
+  if (s.theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = s.theme;
+  theme.value = s.theme;
+  secure.checked = s.secure;
+  plain.checked = s.plain;
+  remind.value = String(s.remind);
   el.hideToggle.setAttribute('aria-pressed', String(s.hideNumbers));
   el.hideToggle.textContent = s.hideNumbers ? t('Show numbers') : t('Hide numbers');
   $('pin-state').textContent = s.lock ? t('on') : t('off');
@@ -259,6 +322,61 @@ async function tryFingerprint(): Promise<void> {
   if (await askFingerprint()) unlock();
 }
 lock.finger.addEventListener('click', () => void tryFingerprint());
+// ── Appearance, and what the numbers mean ───────────────────────────────────
+
+const theme = $<HTMLSelectElement>('theme');
+// Set straight away, so that even the lock screen comes up in the chosen colours.
+if (app.state.theme !== 'auto') document.documentElement.dataset.theme = app.state.theme;
+theme.addEventListener('change', () => app.update((s) => (s.theme = theme.value as AppState['theme'])));
+
+el.panel.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-help]')) $('help').hidden = false;
+});
+$('help-close').addEventListener('click', () => ($('help').hidden = true));
+
+// ── What only the Android app can do: stay out of screenshots, go by a plain name, remind ──
+
+const secure = $<HTMLInputElement>('secure');
+const plain = $<HTMLInputElement>('plain');
+const remind = $<HTMLSelectElement>('remind');
+const nativeMsg = $('native-msg');
+const tell = (text: string) => {
+  nativeMsg.textContent = text;
+  nativeMsg.hidden = !text;
+};
+if (privacyAvailable()) {
+  $('secure-row').hidden = $('plain-row').hidden = $('plain-note').hidden = false;
+  void setSecure(app.state.secure);
+  // The phone knows which name the app is under; the saved setting follows it.
+  void isPlain().then((on) => {
+    if (on !== app.state.plain) app.update((s) => (s.plain = on));
+  });
+}
+if (remindersAvailable()) $('remind-row').hidden = false;
+secure.addEventListener('change', () => {
+  app.update((s) => (s.secure = secure.checked));
+  void setSecure(secure.checked);
+});
+plain.addEventListener('change', async () => {
+  const on = plain.checked;
+  tell('');
+  if (await setPlain(on)) app.update((s) => (s.plain = on));
+  else {
+    plain.checked = !on;
+    tell(t('The phone would not change the name and icon.'));
+  }
+});
+remind.addEventListener('change', async () => {
+  const months = Number(remind.value) as AppState['remind'];
+  tell('');
+  // The words on the reminder name neither the app nor what it measures.
+  if (await setReminder(months, t('A reminder'), t('Time to update your numbers.'))) app.update((s) => (s.remind = months));
+  else {
+    remind.value = String(app.state.remind);
+    tell(t('The phone did not allow the reminder. Check that notifications are allowed for this app.'));
+  }
+});
+
 // ── Moving to another phone ─────────────────────────────────────────────────
 
 $('backup-make').addEventListener('click', () => backupAll(app.state));
@@ -279,6 +397,8 @@ void fingerprintAvailable().then((yes) => {
 
 /** Cover the app until the PIN is entered. Nothing is drawn underneath before the first unlock. */
 function showLock(): void {
+  // Under its plain name, the lock does not say what it is the lock of.
+  $('lock-title').textContent = app.state.plain ? t('Locked') : t('Calibre is locked');
   $('app').hidden = true;
   lock.box.hidden = false;
   lock.pin.value = '';

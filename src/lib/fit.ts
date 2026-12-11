@@ -114,8 +114,8 @@ export interface InsideFit {
  * The shares assume a bell-shaped spread around each average. Resting depth is the
  * least it is: it lengthens with arousal, so these are the cautious figures.
  */
-export function insideFit(erectLengthCm: number): InsideFit {
-  const over = erectLengthCm - CANAL.back.mean;
+export function insideFit(erectLengthCm: number, depthCm = CANAL.back.mean): InsideFit {
+  const over = erectLengthCm - depthCm;
   return {
     spare: Math.max(0, over),
     short: Math.max(0, -over),
@@ -123,6 +123,9 @@ export function insideFit(erectLengthCm: number): InsideFit {
     coversCervix: percentile(erectLengthCm, CANAL.front.mean, CANAL.front.sd),
   };
 }
+
+/** Out of 100 women, how many have a resting depth shallower than a given one. */
+export const depthShare = (depthCm: number): number => percentile(depthCm, CANAL.back.mean, CANAL.back.sd);
 
 export type WidthFit = 'under' | 'rest' | 'between' | 'filled' | 'over';
 

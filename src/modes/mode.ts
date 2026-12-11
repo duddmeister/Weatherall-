@@ -10,6 +10,17 @@ export interface App {
   kit: Kit | null;
   /** Replace everything with a state read from a backup, keeping this phone's own PIN. */
   restore(state: AppState): void;
+  /** Show a one-page summary of what is on screen, to print or send. */
+  summary(): void;
+  /** Hand over the saved sets as a spreadsheet file. */
+  exportSaved(): void;
+}
+
+/** One block of a summary page: a heading, pairs of name and value, and perhaps a note under them. */
+export interface SummarySection {
+  title: string;
+  rows: [name: string, value: string][];
+  note?: string;
 }
 
 export interface Source {
@@ -38,4 +49,6 @@ export interface Mode {
   sources(): Source[];
   /** The paragraph of caveats under the sources. */
   smallPrint(): string;
+  /** What a summary page should say, from the numbers as they stand. */
+  summary(): SummarySection[];
 }

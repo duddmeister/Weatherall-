@@ -97,7 +97,7 @@ export function renderHistory(host: HTMLElement, times: number[], tracks: Track[
     cross.setAttribute('x2', f(x(i)));
     cross.removeAttribute('hidden');
     tip.hidden = false;
-    tip.textContent = `${day(times[i])}: ${tracks.map((tr) => `${tr.label.toLowerCase()} ${num(tr.values[i], unit)}`).join(', ')} ${unit}`;
+    tip.textContent = `${day(times[i])}: ${tracks.map((tr) => `${tr.label} ${num(tr.values[i], unit)}`).join(', ')} ${unit}`;
     const left = (x(i) / W) * r.width;
     tip.style.left = `${left}px`;
     tip.dataset.side = left > r.width / 2 ? 'left' : 'right';

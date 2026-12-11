@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { t } from './i18n';
 
 /**
@@ -100,6 +100,90 @@ export async function shareText(text: string): Promise<boolean> {
   try {
     const { Share } = await import('@capacitor/share');
     await Share.share({ title: 'Calibre', text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ── The app's own privacy plugin (android/…/PrivacyPlugin.java) and reminders ──
+
+interface PrivacyPlugin {
+  setSecure(o: { on: boolean }): Promise<void>;
+  setPlain(o: { on: boolean }): Promise<void>;
+  getPlain(): Promise<{ on: boolean }>;
+}
+const Privacy = registerPlugin<PrivacyPlugin>('Privacy');
+
+/** Keep the app out of screenshots and blank in the list of recent apps, or stop doing so. */
+export async function setSecure(on: boolean): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    await Privacy.setSecure({ on });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Put the app under its neutral name and icon on the home screen, or back under its own. */
+export async function setPlain(on: boolean): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    await Privacy.setPlain({ on });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the neutral name and icon are in use, as the phone has it. */
+export async function isPlain(): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    return (await Privacy.getPlain()).on;
+  } catch {
+    return false;
+  }
+}
+
+const REMINDER_ID = 4001;
+
+/**
+ * Set a reminder that repeats every so many months, or clear it with 0. The phone asks once for
+ * leave to show notifications. Resolves false if it was refused or could not be set.
+ */
+export async function setReminder(months: 0 | 1 | 3, title: string, body: string): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    await LocalNotifications.cancel({ notifications: [{ id: REMINDER_ID }] });
+    if (months === 0) return true;
+    const leave = await LocalNotifications.requestPermissions();
+    if (leave.display !== 'granted') return false;
+    await LocalNotifications.schedule({
+      notifications: [{ id: REMINDER_ID, title, body, schedule: { every: 'month', count: months, allowWhileIdle: false } }],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this build of the Android shell has the app's own privacy plugin, and whether it can set reminders. */
+export const privacyAvailable = (): boolean => inApp() && Capacitor.isPluginAvailable('Privacy');
+export const remindersAvailable = (): boolean => inApp() && Capacitor.isPluginAvailable('LocalNotifications');
+
+/** Hand a text file to the phone's share sheet. Resolves false if that could not be done. */
+export async function shareFile(name: string, text: string): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([
+      import('@capacitor/filesystem'),
+      import('@capacitor/share'),
+    ]);
+    const file = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+    await Share.share({ title: 'Calibre', files: [file.uri] });
     return true;
   } catch {
     return false;
