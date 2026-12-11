@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calibre</title>
+    <meta
+      name="claude:search"
+      content="Calibre is a private size comparison tool. You enter a length and girth, pick a published study, and see two touchable 3D models side by side, stacked, tip to tip, overlaid or in cross-section, with differences in length, girth and volume and your percentile on a bell curve. Nothing leaves the device."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="top">
+        <div class="brand">
+          <span class="brand-name">Calibre</span>
+          <span class="brand-line">Your measurements against published studies</span>
+        </div>
+        <div class="seg seg-small" role="group" aria-label="Units" id="unit">
+          <button type="button" data-v="cm">cm</button>
+          <button type="button" data-v="in">in</button>
+        </div>
+      </header>
+
+      <section class="stage" aria-label="3D comparison">
+        <canvas
+          id="scene"
+          tabindex="0"
+          aria-label="Two 3D models to scale. Drag a model to bend it, drag around it to turn the view, arrow keys also turn it."
+        ></canvas>
+        <div id="labels" class="labels" aria-hidden="true"></div>
+        <div class="legend" id="legend"></div>
+        <p class="hint" id="hint">Drag a model to bend it. Drag around it to turn the view.</p>
+        <div class="views" role="group" aria-label="Comparison view" id="views"></div>
+        <p class="fallback" id="fallback" hidden>
+          This browser could not start 3D graphics, so the models are not shown. The numbers below still work.
+        </p>
+      </section>
+
+      <main class="panel">
+        <section class="card" aria-labelledby="h-measure">
+          <div class="card-head">
+            <h2 id="h-measure">Your measurements</h2>
+            <span class="tag" id="example-tag">Example values</span>
+          </div>
+          <div class="seg" role="group" aria-label="State" id="firmness">
+            <button type="button" data-v="erect">Erect</button>
+            <button type="button" data-v="flaccid">Flaccid</button>
+            <button type="button" data-v="stretched">Stretched</button>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="len-num">Length</label>
+              <div class="readout">
+                <input id="len-num" type="number" inputmode="decimal" autocomplete="off" />
+                <span class="unit" data-unit></span>
+              </div>
+            </div>
+            <div class="tape">
+              <svg class="tape-ticks" id="len-ticks" aria-hidden="true"></svg>
+              <input id="len-range" type="range" aria-label="Length" />
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="girth-num">Girth <span class="soft">around the middle</span></label>
+              <div class="readout">
+                <input id="girth-num" type="number" inputmode="decimal" autocomplete="off" />
+                <span class="unit" data-unit></span>
+              </div>
+            </div>
+            <div class="tape">
+              <svg class="tape-ticks" id="girth-ticks" aria-hidden="true"></svg>
+              <input id="girth-range" type="range" aria-label="Girth" />
+            </div>
+          </div>
+          <p class="tape-key"><i class="notch"></i> marks the reference average</p>
+
+          <details class="more">
+            <summary>How to measure so the comparison is fair</summary>
+            <ul>
+              <li>
+                <b>Length:</b> along the top, from the pubic bone to the tip. Press the ruler in until it
+                meets bone, since that is how the clinic studies did it.
+              </li>
+              <li><b>Girth:</b> a soft tape or a strip of paper around the middle of the shaft.</li>
+              <li>
+                <b>Stretched:</b> flaccid, pulled gently to its full length. It tracks erect length closely.
+              </li>
+              <li>Measure two or three times on different days and use the average.</li>
+            </ul>
+          </details>
+        </section>
+
+        <section class="card" aria-labelledby="h-ref">
+          <h2 id="h-ref">Compare against</h2>
+          <select id="study" aria-label="Reference study"></select>
+          <div id="study-meta" class="study"></div>
+        </section>
+
+        <section class="card" aria-labelledby="h-diff">
+          <h2 id="h-diff">The difference</h2>
+          <div id="cmp" class="cmp"></div>
+          <p class="fine">Volume treats each as a cylinder: length × girth² ÷ 4π.</p>
+        </section>
+
+        <section class="card" aria-labelledby="h-pct">
+          <h2 id="h-pct">Where you fall</h2>
+          <div id="pct" class="pcts"></div>
+        </section>
+
+        <section class="card" aria-labelledby="h-look">
+          <h2 id="h-look">Models</h2>
+          <div class="look">
+            <div class="look-row">
+              <span id="tone-label">Skin tone</span>
+              <div class="tones" role="group" aria-labelledby="tone-label" id="tones"></div>
+            </div>
+            <label class="look-row switch">
+              <span>Rulers and dimensions</span>
+              <input type="checkbox" id="guides" />
+            </label>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="h-src">
+          <h2 id="h-src">Sources</h2>
+          <ol id="sources" class="sources"></ol>
+        </section>
+
+        <footer class="foot">
+          <p>
+            <b>Private by design.</b> Everything is worked out on this device. Your numbers are kept only in
+            this browser's storage, and the page makes no network requests after it loads.
+          </p>
+          <p>
+            Every source measured adult men. Percentiles assume a bell-shaped spread around each study's
+            average, the same method the Veale nomograms use. This is for information, not diagnosis. If
+            size is causing you distress or pain, a GP or urologist is the right person to ask.
+          </p>
+          <button type="button" class="link" id="reset">Clear my numbers</button>
+        </footer>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
