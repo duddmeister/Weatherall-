@@ -144,6 +144,11 @@ if (isApp()) {
       build.textContent = `Build ${BUILD}. Checking…`;
     } else if (s.kind === 'current') {
       build.textContent = `Build ${BUILD}. Up to date.`;
+    } else if (s.build && s.url) {
+      // A newer build exists but would not download: say so, and leave a way to get it by hand.
+      const url = s.url;
+      build.textContent = `Build ${BUILD}. Build ${s.build} is out but could not be fetched (${s.reason}).`;
+      show(`Build ${s.build} could not be downloaded.`, 'Get the APK', () => window.open(url, '_blank'));
     } else {
       build.textContent = `Build ${BUILD}. Could not check for updates (${s.reason}).`;
     }
