@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFit, condomFit, fitAdvice, insideFit, sisterSizes } from './fit';
+import { checkFit, condomFit, fitAdvice, insideFit, sisterSizes, widthFit } from './fit';
 
 describe('condom fit', () => {
   it('puts an average girth in the regular range that standard condoms are made in', () => {
@@ -84,5 +84,19 @@ describe('inside view', () => {
       expect(p).toBeGreaterThanOrEqual(last);
       last = p;
     }
+  });
+});
+
+describe('width against the measured ranges', () => {
+  it('turns a girth into a width: a circle of that circumference', () => {
+    expect(widthFit(12).across).toBeCloseTo(12 / Math.PI, 9);
+  });
+
+  it('places it against the vagina at rest and filled', () => {
+    expect(widthFit(7).where).toBe('under'); // 2.2 cm across
+    expect(widthFit(9.5).where).toBe('rest'); // 3.0 cm
+    expect(widthFit(12).where).toBe('between'); // 3.8 cm
+    expect(widthFit(16.5).where).toBe('filled'); // 5.3 cm
+    expect(widthFit(22).where).toBe('over'); // 7.0 cm
   });
 });

@@ -41,6 +41,8 @@ export interface PenisState {
   cut: boolean;
   /** Curve and taper of the person's own model. */
   shape: PairShape;
+  /** Which way it points when erect, in degrees above level: it decides how much of it its owner can see. */
+  angle: number;
   /** False until the person changes a measurement, so the examples can be labelled as such. */
   edited: boolean;
 }
@@ -130,6 +132,7 @@ export function defaults(): AppState {
       view: 'side',
       cut: true,
       shape: { curve: 0, side: 0, taper: 0 },
+      angle: 20,
       edited: false,
     },
     bust: {
@@ -241,6 +244,7 @@ export function load(): AppState {
       // The inside view only makes sense erect.
       if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
       if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
+      if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
       const sh = (p.shape ?? {}) as Partial<PairShape>;
       if (num(sh.curve)) s.penis.shape.curve = clamp(sh.curve, [-40, 40]);
       if (num(sh.side)) s.penis.shape.side = clamp(sh.side, [-30, 30]);

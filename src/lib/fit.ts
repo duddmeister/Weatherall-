@@ -112,3 +112,18 @@ export function insideFit(erectLengthCm: number): InsideFit {
     coversCervix: percentile(erectLengthCm, CANAL.front.mean, CANAL.front.sd),
   };
 }
+
+export type WidthFit = 'under' | 'rest' | 'between' | 'filled' | 'over';
+
+/**
+ * Where a girth sits against the two measured ranges of width: across the vagina at rest,
+ * and across casts taken with it filled. A penis is close to round, so its width is its
+ * girth divided by pi. Only side-to-side widths are compared, because that is what was measured.
+ */
+export function widthFit(girthCm: number): { across: number; where: WidthFit } {
+  const across = girthCm / Math.PI;
+  const [r0, r1] = CANAL.restWidth;
+  const [f0, f1] = CANAL.filledWidth;
+  const where: WidthFit = across < r0 ? 'under' : across <= r1 ? 'rest' : across < f0 ? 'between' : across <= f1 ? 'filled' : 'over';
+  return { across, where };
+}

@@ -33,9 +33,18 @@ export interface PairData {
   tone: string;
   /** The two ends of the flaccid-to-erect view. */
   rise: { soft: { length: number; girth: number }; hard: { length: number; girth: number } };
+  /** Which way it points in the view from the person's own eyes, in degrees above level. */
+  angle: number;
 }
 
 interface Rig {
+  /** Everything of this model. Normally it sits square in the scene; one view turns it as a whole. */
+  group: THREE.Group;
+  goalAt: THREE.Vector3;
+  goalTurn: THREE.Quaternion;
+  turned: boolean;
+  /** A disc that closes the open end of the shaft, for the views in which that end can be seen. */
+  cap: THREE.Mesh;
   body: Body;
   sac: Sac;
   /** The see-through sleeve it is shown inside, in the inside view. */
@@ -70,7 +79,9 @@ export class PairExhibit implements Exhibit {
   private readonly sleeves: [THREE.ShaderMaterial, THREE.ShaderMaterial];
   /** The bar the models hang from when they hang. */
   private readonly rail: THREE.Mesh;
+  private readonly capPaint = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide });
   private data: PairData | null = null;
+  private colors = { you: '#257de0', ref: '#f47230' };
   private layout: Layout | null = null;
   private rise: Rise | null = null;
   private riseT = 0;
@@ -92,8 +103,17 @@ export class PairExhibit implements Exhibit {
       const mount = new THREE.Mesh(kit.disc, paint);
       const post = new THREE.Mesh(kit.disc, paint);
       mount.castShadow = post.castShadow = true;
-      this.root.add(body.mesh, sac.mesh, mount, post, canal.group);
+      const cap = new THREE.Mesh(CAP, this.capPaint);
+      cap.visible = false;
+      const group = new THREE.Group();
+      group.add(body.mesh, sac.mesh, mount, post, canal.group, cap);
+      this.root.add(group);
       return {
+        group,
+        goalAt: new THREE.Vector3(),
+        goalTurn: new THREE.Quaternion(),
+        turned: false,
+        cap,
         body,
         sac,
         canal,
@@ -131,6 +151,7 @@ export class PairExhibit implements Exhibit {
         r.sac.setTone(data.tone);
       }
       for (const s of this.slices) s.setTone(data.tone);
+      this.capPaint.color.set(data.tone).multiplyScalar(0.86);
     }
     this.viewKey = data.view;
     if (this.first) {
@@ -154,8 +175,14 @@ export class PairExhibit implements Exhibit {
 
   theme(colors: { you: string; ref: string; canal: string }): void {
     for (const m of this.sleeves) m.uniforms.tint.value.set(colors.canal);
-    (this.rigs[0].mount.material as THREE.MeshStandardMaterial).color.set(colors.you);
-    (this.rigs[1].mount.material as THREE.MeshStandardMaterial).color.set(colors.ref);
+    this.colors = colors;
+    this.paintMounts();
+  }
+
+  /** Each model's plate is in its owner's colour: the second is the person's own in the view that shows them twice. */
+  private paintMounts(): void {
+    (this.rigs[0].mount.material as THREE.MeshStandardMaterial).color.set(this.colors.you);
+    (this.rigs[1].mount.material as THREE.MeshStandardMaterial).color.set(this.layout?.twin ? this.colors.you : this.colors.ref);
   }
 
   frame(): Frame | null {
@@ -197,10 +224,12 @@ export class PairExhibit implements Exhibit {
       this.applyRise();
     } else {
       this.rise = null;
+      // One view shows the person's own model twice.
+      const twin = d.view === 'own';
       this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper);
-      this.rigs[1].body.setShape(s.rl, s.rg, d.firmness, d.cut);
+      this.rigs[1].body.setShape(twin ? s.ul : s.rl, twin ? s.ug : s.rg, d.firmness, d.cut, twin ? d.shape.taper : 0);
       this.rigs[0].sac.setShape(s.ug);
-      this.rigs[1].sac.setShape(s.rg);
+      this.rigs[1].sac.setShape(twin ? s.ug : s.rg);
       this.slices[0].setShape(s.ug, d.firmness);
       this.slices[1].setShape(s.rg, d.firmness);
       this.layout = computeLayout(
@@ -209,12 +238,23 @@ export class PairExhibit implements Exhibit {
         this.size(s.rl, s.rg, d.firmness, this.slices[1]),
         // A soft penis hangs; stretched, it is being held out straight.
         d.firmness === 'flaccid',
+        d.angle,
       );
     }
     const layout = this.layout;
 
     const cut = layout.slices !== null;
+    this.paintMounts();
     this.rigs.forEach((r, i) => {
+      const where = layout.turn?.[i] ?? null;
+      r.turned = where !== null;
+      if (where) {
+        r.goalAt.copy(where.at);
+        r.goalTurn.copy(where.q);
+      } else {
+        r.goalAt.set(0, 0, 0);
+        r.goalTurn.identity();
+      }
       const pose = rising ? this.rise!.pose(this.riseT) : layout.poses[i];
       r.goalBase.copy(pose.base);
       basis.makeBasis(pose.under, pose.dir, tmp.crossVectors(pose.under, pose.dir));
@@ -227,6 +267,7 @@ export class PairExhibit implements Exhibit {
       // Inside the canal there is no room to show the scrotum hanging: it would sit in the wall.
       r.sac.mesh.visible = on && !layout.inside;
       r.canal.group.visible = on && !!layout.inside;
+      r.cap.visible = on && !!layout.profile;
       if (layout.inside && i === 0) {
         r.canal.setShape(layout.inside.gap, {
           reach: reach(s.ug, d.firmness),
@@ -282,6 +323,8 @@ export class PairExhibit implements Exhibit {
     for (const r of this.rigs) {
       r.base.copy(r.goalBase);
       r.quat.copy(r.goalQuat);
+      r.group.position.copy(r.goalAt);
+      r.group.quaternion.copy(r.goalTurn);
       r.stand = this.layout?.stand ?? 0;
       this.place(r);
       r.body.chain.snap();
@@ -299,9 +342,10 @@ export class PairExhibit implements Exhibit {
     r.canal.group.quaternion.copy(r.quat);
 
     // The user's own curve; the reference is straight. A soft one also droops, in the view that shows it change.
-    // Inside the canal both are drawn straight: it is the canal that takes the shape of what is in it.
+    // Inside the canal it is drawn straight: it is the canal that takes the shape of what is in it.
+    // So are the two in the view from the person's own eyes, so that their lengths can be read off.
     bend.set(0, 0, 0);
-    if (r === this.rigs[0] && !this.layout?.inside) {
+    if (r === this.rigs[0] && !this.layout?.inside && !this.layout?.twin) {
       const share = this.rise ? this.riseT : 1;
       bend.addScaledVector(under, -d.shape.curve * RAD * share);
       bend.addScaledVector(tmp.crossVectors(under, dir), d.shape.side * RAD * share);
@@ -314,6 +358,21 @@ export class PairExhibit implements Exhibit {
       r.sac.setAnchor(tmp.copy(r.base).add(tmp2.set(0.75 * r.sac.halfDepth, -0.6 * radius, 0)));
       r.mount.position.copy(r.base).add(tmp2.set(-r.mount.scale.y / 2, 0, 0));
       r.mount.quaternion.copy(SIDEWAYS);
+      r.post.scale.setScalar(0.0001);
+      return;
+    }
+    if (this.layout?.profile) {
+      // A body seen in profile. The plate is the front of it above the root, so the space under the root is
+      // open, and that is where the scrotum hangs: under an erection, and behind a penis that hangs down.
+      const hanging = Math.min(1, Math.max(0, (-dir.y - 0.5) / 0.44));
+      r.sac.setAnchor(tmp.copy(r.base).add(tmp2.set(lerp(0.75, -1.15, hanging) * r.sac.halfDepth, -0.6 * radius, 0)));
+      r.mount.position.copy(r.base).add(tmp2.set(-r.mount.scale.y / 2, r.mount.scale.x - 1.15 * radius, 0));
+      r.mount.quaternion.copy(SIDEWAYS);
+      // With the plate out of the way, the open end of the shaft would show from above: close it.
+      const end = 1.05 * radius * (1 - 0.14 * d.shape.taper);
+      r.cap.scale.set(end, end, 1);
+      r.cap.position.copy(r.base).addScaledVector(dir, 0.03);
+      r.cap.quaternion.setFromUnitVectors(Z, dir);
       r.post.scale.setScalar(0.0001);
       return;
     }
@@ -362,16 +421,22 @@ export class PairExhibit implements Exhibit {
       if (
         r.base.distanceToSquared(r.goalBase) > 1e-6 ||
         r.quat.angleTo(r.goalQuat) > 1e-3 ||
-        Math.abs(r.stand - stand) > 1e-3
+        Math.abs(r.stand - stand) > 1e-3 ||
+        r.group.position.distanceToSquared(r.goalAt) > 1e-6 ||
+        r.group.quaternion.angleTo(r.goalTurn) > 1e-3
       ) {
         r.base.lerp(r.goalBase, kp);
         r.quat.slerp(r.goalQuat, kp);
         r.stand += (stand - r.stand) * kp;
+        r.group.position.lerp(r.goalAt, kp);
+        r.group.quaternion.slerp(r.goalTurn, kp);
         busy = true;
       } else {
         r.base.copy(r.goalBase);
         r.quat.copy(r.goalQuat);
         r.stand = stand;
+        r.group.position.copy(r.goalAt);
+        r.group.quaternion.copy(r.goalTurn);
       }
       this.place(r);
       if (still && r.body.chain.grabIndex < 0) r.body.chain.snap();
@@ -414,7 +479,8 @@ export class PairExhibit implements Exhibit {
   pick(raycaster: THREE.Raycaster, camera: THREE.Camera): Drag | null {
     // In the inside view a model cannot be pulled about: it would come through the wall around it.
     if (!this.layout || this.layout.slices || this.layout.inside) return null;
-    const rigs = this.rigs.filter((r) => r.body.mesh.visible);
+    // A model that is shown turned as a whole lives in its own space, where a touch would land somewhere else.
+    const rigs = this.rigs.filter((r) => r.body.mesh.visible && !r.turned);
     const hits = raycaster.intersectObjects(
       rigs.flatMap((r) => [r.body.mesh, r.sac.mesh]),
       false,
@@ -480,6 +546,8 @@ export class PairExhibit implements Exhibit {
   }
 }
 
+const CAP = new THREE.CircleGeometry(1, 40);
+const Z = new THREE.Vector3(0, 0, 1);
 /** A disc turned to face along x: the plate a model is fixed to when seen from the side. */
 const SIDEWAYS = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0));
 const basis = new THREE.Matrix4();

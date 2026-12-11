@@ -228,12 +228,17 @@ export class Guides {
     anchor: Anchor = 'c',
     at = 0.5,
   ): void {
+    this.bracket(a, b, out);
+    this.label(a.clone().add(out).lerp(b.clone().add(out), at), text, kind, anchor);
+  }
+
+  /** The same line and end caps with no value on it, for when the value is written somewhere else. */
+  bracket(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3): void {
     const p = a.clone().add(out);
     const q = b.clone().add(out);
     const cap = out.clone().normalize().multiplyScalar(0.28);
     this.line(p, q);
     this.line(p.clone().sub(cap), p.clone().add(cap));
     this.line(q.clone().sub(cap), q.clone().add(cap));
-    this.label(p.clone().lerp(q, at), text, kind, anchor);
   }
 }
