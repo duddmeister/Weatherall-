@@ -15,6 +15,11 @@ only thing stored is your own numbers in that browser's or app's local storage.
   one side larger than the other, set closer together or wider apart.
 - **Compare against** a study's average, a **custom size** (with buttons that jump it to the
   study's 5th, 25th, 75th, 95th or 99th percentile), or a set you saved earlier.
+- **Measuring, step by step.** A short guide for each mode, with a drawing for every step, that
+  takes each number as you go.
+- **Measuring from a photo** (penis). Hold a bank card beside it, take the picture from the side,
+  and mark the ends of the card and of what you are measuring: the card gives the scale. The photo
+  is held in memory only and is not kept.
 - **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section,
   flaccid to erect, which plays one model changing between the two states, and an inside view (see
   below). Breasts: side by side, profile, face to face, overlay, from above.
@@ -81,6 +86,12 @@ updates itself.
   your own app; use a private key before publishing to a store.
 - **Privacy:** cloud backup of app data is off, and the only network request the app makes is the
   update check.
+- **Photos:** measuring from a photo reads the picture into memory and drops it when the sheet
+  closes. When a page asks for a photo, the Android shell has the camera write it into the app's
+  own pictures folder and leaves it there; the app deletes those files as soon as one is read, and
+  again at every start (`purgeCaptures` in `src/native.ts`). The app does not ask for the camera
+  permission: the phone's own camera app takes the picture. Some camera apps also keep their own
+  copy, which the app cannot see or remove.
 - **Native extras:** fingerprint unlock (`@capgo/capacitor-native-biometric`) and the share sheet
   for pictures (`@capacitor/share`, `@capacitor/filesystem`). `src/native.ts` wraps them so the web
   version falls back to the PIN and to showing the picture.

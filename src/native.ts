@@ -63,3 +63,32 @@ export async function sharePicture(dataUrl: string, name: string): Promise<boole
     return false;
   }
 }
+
+/**
+ * Delete the photographs the phone's camera handed to the app. When a page asks for a
+ * photo, the Android shell has the camera write it into the app's own pictures folder
+ * and leaves it there. Nothing in this app wants a photo kept, so they are removed as
+ * soon as one has been read into memory, and once more when the app starts.
+ * Resolves with how many were removed.
+ */
+export async function purgeCaptures(): Promise<number> {
+  if (!inApp()) return 0;
+  try {
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    const { files } = await Filesystem.readdir({ path: 'Pictures', directory: Directory.External });
+    let gone = 0;
+    for (const f of files) {
+      if (f.type !== 'file' || !/^JPEG_.*\.jpg$/i.test(f.name)) continue;
+      try {
+        await Filesystem.deleteFile({ path: `Pictures/${f.name}`, directory: Directory.External });
+        gone++;
+      } catch {
+        // One that will not go does not stop the rest.
+      }
+    }
+    return gone;
+  } catch {
+    // No such folder yet: nothing has been taken.
+    return 0;
+  }
+}

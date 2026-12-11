@@ -181,6 +181,66 @@
         </div>
       </div>
     </div>
+
+    <div class="sheet sheet-solid" id="guide" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+      <div class="sheet-body">
+        <p class="sheet-count" id="guide-count"></p>
+        <h2 id="guide-title"></h2>
+        <div class="art" id="guide-art"></div>
+        <p id="guide-text"></p>
+        <label class="sheet-field" id="guide-field" hidden>
+          <span id="guide-label"></span>
+          <input type="number" id="guide-input" inputmode="decimal" min="0" />
+          <span id="guide-unit"></span>
+        </label>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-quiet" id="guide-back">Back</button>
+          <button type="button" class="btn" id="guide-next">Next</button>
+        </div>
+        <button type="button" class="link" id="guide-close">Close</button>
+      </div>
+    </div>
+
+    <div class="sheet sheet-solid" id="photo" role="dialog" aria-modal="true" aria-labelledby="photo-title" hidden>
+      <div class="sheet-body">
+        <h2 id="photo-title">Measure from a photo</h2>
+        <div id="photo-intro" class="sheet-part">
+          <div class="art" id="photo-art"></div>
+          <ol class="facts">
+            <li>Hold a bank card beside it, <b>the same distance from the camera</b>. Nearer things look bigger.</li>
+            <li>Take the picture <b>square-on from the side</b>, with both in frame.</li>
+            <li>Then mark the two ends of the card's long edge, and the ends of what you are measuring.</li>
+          </ol>
+          <p class="fine">
+            The photo is read into memory, used for this, and dropped when you close. It is not saved, shown
+            anywhere else or sent anywhere. In the app, a photo you take here goes straight to the app and its
+            file is deleted at once; a few camera apps also keep a copy of their own, so check your gallery.
+          </p>
+          <p id="photo-msg" role="status"></p>
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-quiet" id="photo-cancel">Cancel</button>
+            <label class="btn btn-quiet">Choose a photo<input type="file" accept="image/*" id="photo-pick" class="unseen" /></label>
+            <label class="btn">Take a photo<input type="file" accept="image/*" capture="environment" id="photo-take" class="unseen" /></label>
+          </div>
+        </div>
+        <div id="photo-work" class="sheet-part" hidden>
+          <p>Drag each pair of points onto the two ends of what it names.</p>
+          <div class="photo-stage" id="photo-stage">
+            <img id="photo-img" alt="The photo being measured" />
+            <svg id="photo-lines" aria-hidden="true"></svg>
+            <canvas id="photo-loupe" width="132" height="132" hidden></canvas>
+          </div>
+          <dl class="study-figs" id="photo-out"></dl>
+          <p class="fine" id="photo-note"></p>
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-quiet" id="photo-again">Another photo</button>
+            <button type="button" class="btn btn-quiet" id="photo-use-len">Use the length</button>
+            <button type="button" class="btn" id="photo-use-both">Use both</button>
+          </div>
+          <button type="button" class="link" id="photo-close">Close without using it</button>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
