@@ -22,6 +22,8 @@ export interface PenisState {
   compare: Compare;
   study: string;
   view: ViewId;
+  /** Circumcised or not. Applies to both models, so the comparison is like for like. */
+  cut: boolean;
   /** False until the person changes a measurement, so the examples can be labelled as such. */
   edited: boolean;
 }
@@ -46,10 +48,13 @@ export interface AppState {
 
 export const FIRMNESS: Firmness[] = ['erect', 'flaccid', 'stretched'];
 
+/** The sliders run up to 14 inches. */
+const MAX = 14 * 2.54;
+
 export const LIMITS: Record<Firmness, { length: [number, number]; girth: [number, number] }> = {
-  erect: { length: [5, 25], girth: [6, 20] },
-  flaccid: { length: [3, 18], girth: [5, 16] },
-  stretched: { length: [5, 25], girth: [5, 16] },
+  erect: { length: [5, MAX], girth: [6, MAX] },
+  flaccid: { length: [3, MAX], girth: [5, MAX] },
+  stretched: { length: [5, MAX], girth: [5, MAX] },
 };
 
 export const BUST_LIMITS: { under: [number, number]; bust: [number, number] } = {
@@ -83,6 +88,7 @@ export function defaults(): AppState {
       compare: 'study',
       study: DEFAULT_STUDY,
       view: 'side',
+      cut: true,
       edited: false,
     },
     bust: {
@@ -138,6 +144,7 @@ export function load(): AppState {
       if (compare(p.compare)) s.penis.compare = p.compare;
       if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
       if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
+      if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
       s.penis.edited = p.edited === true;
 
       const b = (o.bust ?? {}) as Partial<BustState>;

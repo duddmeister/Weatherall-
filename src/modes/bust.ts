@@ -14,7 +14,7 @@ import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
 import { breastVolume, solveShape, type BustSize } from '../scene/torso-shape';
 import { BUST_LIMITS, clamp, type Compare } from '../state';
-import { differenceRows, mark, pick, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
+import { differenceRows, mark, pick, presetRow, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
 import type { App, Mode, Source } from './mode';
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
@@ -135,7 +135,19 @@ export class BustMode implements Mode {
       refBust: new TapeField({ id: 'b-ref-bust', label: 'Bust', tone: 'ref', wide: true, onInput: setCustom('bust') }),
     };
     this.q('[data-fields]').append(this.fields.under.el, this.fields.bust.el);
-    this.q('[data-custom-fields]').append(this.fields.refUnder.el, this.fields.refBust.el);
+    this.q('[data-custom-fields]').append(
+      this.fields.refUnder.el,
+      this.fields.refBust.el,
+      presetRow((z) =>
+        this.app.update((s) => {
+          const ref = resolveBust(s.bust.study);
+          s.bust.custom = settle(
+            { under: ref.under.mean + z * ref.under.sd, bust: ref.bust.mean + z * ref.bust.sd },
+            'bust',
+          );
+        }),
+      ),
+    );
 
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.bust.compare = v as Compare)));
     const select = this.q<HTMLSelectElement>('[data-study]');

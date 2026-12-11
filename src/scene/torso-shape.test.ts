@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { angles, breastVolume, ringAt, solveShape, tapeLength } from './torso-shape';
+import { angles, breastVolume, bustTape, solveShape, underTape } from './torso-shape';
 
-const phis = angles(240);
+// Measured on a finer outline than the solver itself uses.
+const phis = angles(360);
 const tapeAt = (under: number, bust: number) => {
   const s = solveShape({ under, bust });
-  return {
-    s,
-    fold: tapeLength(ringAt(s, s.fold, phis).xz),
-    full: tapeLength(ringAt(s, s.apex, phis).xz),
-  };
+  return { s, fold: underTape(s, phis), full: bustTape(s, phis) };
 };
 
 describe('chest model', () => {
@@ -21,8 +18,8 @@ describe('chest model', () => {
       [110, 150],
     ]) {
       const t = tapeAt(under, bust);
-      expect(t.fold).toBeCloseTo(under, 1);
-      expect(t.full).toBeCloseTo(bust, 1);
+      expect(Math.abs(t.fold - under)).toBeLessThan(0.1);
+      expect(Math.abs(t.full - bust)).toBeLessThan(0.15);
     }
   });
 

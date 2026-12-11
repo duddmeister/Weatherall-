@@ -21,9 +21,11 @@ export interface BustSize {
 const DEPTH = 0.7;
 const SQUARENESS = 0.8;
 /** How much bigger the bare chest is at the fullest part than at the under-bust line. */
-const CHEST_FLARE = 1.078;
-/** Exponent of the dome: higher is more pointed, lower is fuller. */
-const DOME = 1.0;
+const CHEST_FLARE = 1.1;
+/** How the mound falls away from its peak (see `lift`). */
+const ROUND_BELOW = 0.6;
+const SLOPE_ABOVE = 1.3;
+const BROAD = 2.4;
 /** How far each breast points outward rather than straight ahead (sideways per unit forward). */
 const SPLAY = 0.13;
 const SPLAY_LEN = Math.hypot(SPLAY, 1);
@@ -54,6 +56,8 @@ export interface Shape {
   top: number;
   /** How far the breasts stand out from the chest wall. */
   projection: number;
+  /** How far their own weight pulls the peak down, in cm. Fuller breasts hang lower. */
+  sag: number;
   /** Where each breast's peak sits around the chest, as arc length from the midline. */
   spacing: number;
   /** Radii of the breast's footprint: toward the midline, outward, upward, downward. */
@@ -125,14 +129,15 @@ function shapeAt(under: number, bust: number, projection: number): Shape {
     a,
     b: a * DEPTH,
     fold,
-    apex: fold + 5.2 * kv + 0.3 * p,
+    apex: fold + 5.0 * kv + 0.25 * p,
     top: fold + 17.5 * kv,
     projection: p,
+    sag: p * Math.min(0.36, 0.1 + 0.022 * p),
     spacing: 0.113 * under,
-    rIn: 0.113 * under - 0.011 * under,
-    rOut: 0.068 * under + 0.16 * p,
-    rUp: 0.095 * under + 0.26 * p,
-    rDown: 5.2 * kv + 0.3 * p,
+    rIn: 0.113 * under - 0.018 * under,
+    rOut: 0.056 * under + 0.13 * p,
+    rUp: 0.09 * under + 0.2 * p,
+    rDown: 5.0 * kv + 0.25 * p,
   };
 }
 
@@ -150,10 +155,14 @@ export function lift(s: Shape, arc: number, y: number, side: 1 | -1): number {
   const dy = up / (up > 0 ? s.rUp : s.rDown);
   const r2 = dx * dx + dy * dy;
   if (r2 >= 1) return 0;
-  // Round and full below the peak, a longer and flatter slope above it.
-  const t = Math.max(0, Math.min(1, (dy + 0.3) / 1.2));
-  const k = DOME + 1.2 * t * t * (3 - 2 * t);
-  return Math.pow(1 - r2, k);
+  const r = Math.sqrt(r2);
+  // How the mound falls away depends on the direction from its peak: underneath it stays full and
+  // meets the chest at a crease; above, it runs back to the chest in a long, easy slope; the sides
+  // sit between the two.
+  const upward = r > 1e-6 ? dy / r : 0;
+  const k = upward < 0 ? 1 + (1 - ROUND_BELOW) * upward : 1 + (SLOPE_ABOVE - 1) * upward;
+  // A power above 2 keeps the front broad, so the profile is a curve and not a cone.
+  return Math.pow(1 - Math.pow(r, BROAD), k);
 }
 
 export interface Ring {
@@ -242,10 +251,61 @@ export function tapePath(xz: Float32Array): number[] {
   return out;
 }
 
-const SOLVE_PHIS = angles(240);
+/**
+ * The outline where a level plane cuts the finished model at height `Y`.
+ *
+ * Sagging moves every point of a breast down by its share of `sag`, so a
+ * level cut no longer follows one ring of the surface. For each angle, this
+ * looks up the surface above `Y` for the point that has come down to it.
+ */
+export function sectionAt(s: Shape, Y: number, phis: Float32Array): Float32Array {
+  if (s.sag < 1e-6) return ringAt(s, Y, phis).xz;
+  const steps = 8;
+  const rings: Ring[] = [];
+  for (let k = 0; k <= steps; k++) rings.push(ringAt(s, Y + (s.sag * k) / steps, phis));
+  const n = phis.length;
+  const out = new Float32Array(n * 2);
+  for (let c = 0; c < n; c++) {
+    let best = -1;
+    let x = rings[0].xz[c * 2];
+    let z = rings[0].xz[c * 2 + 1];
+    for (let k = 0; k < steps; k++) {
+      const a = rings[k];
+      const b = rings[k + 1];
+      const la = a.left[c] + a.right[c];
+      const lb = b.left[c] + b.right[c];
+      // Height above the plane that each of the two points ends up at.
+      const ha = (s.sag * k) / steps - s.sag * la;
+      const hb = (s.sag * (k + 1)) / steps - s.sag * lb;
+      if (ha * hb > 0 || ha === hb) continue;
+      const t = -ha / (hb - ha);
+      const l = la + (lb - la) * t;
+      // Where the surface folds over itself, the tape runs round the outermost part.
+      if (l > best) {
+        best = l;
+        x = a.xz[c * 2] + (b.xz[c * 2] - a.xz[c * 2]) * t;
+        z = a.xz[c * 2 + 1] + (b.xz[c * 2 + 1] - a.xz[c * 2 + 1]) * t;
+      }
+    }
+    out[c * 2] = x;
+    out[c * 2 + 1] = z;
+  }
+  return out;
+}
 
-function bustTape(s: Shape): number {
-  return tapeLength(ringAt(s, s.apex, SOLVE_PHIS).xz);
+/** Height of the fullest part once the breasts have settled. */
+export const fullest = (s: Shape): number => s.apex - s.sag;
+
+const SOLVE_PHIS = angles(120);
+
+/** What a tape reads around the fullest part of the model. */
+export function bustTape(s: Shape, phis = SOLVE_PHIS): number {
+  return tapeLength(sectionAt(s, fullest(s), phis));
+}
+
+/** What a tape reads around the ribcage under the breasts. */
+export function underTape(s: Shape, phis = SOLVE_PHIS): number {
+  return tapeLength(ringAt({ ...s, projection: 0 }, s.fold, phis).xz);
 }
 
 /**
@@ -255,15 +315,34 @@ function bustTape(s: Shape): number {
  */
 export function solveShape(size: BustSize): Shape {
   const { under, bust } = size;
-  if (bustTape(shapeAt(under, bust, 0)) >= bust) return shapeAt(under, bust, 0);
+  const miss = (p: number) => bustTape(shapeAt(under, bust, p)) - bust;
   let lo = 0;
-  let hi = under * 0.6;
-  for (let i = 0; i < 36; i++) {
-    const mid = (lo + hi) / 2;
-    if (bustTape(shapeAt(under, bust, mid)) < bust) lo = mid;
-    else hi = mid;
+  let flo = miss(lo);
+  if (flo >= 0) return shapeAt(under, bust, 0);
+  let hi = Math.min(under * 0.6, 4 + (bust - under) * 0.6);
+  let fhi = miss(hi);
+  while (fhi < 0 && hi < under) {
+    hi *= 1.6;
+    fhi = miss(hi);
   }
-  return shapeAt(under, bust, (lo + hi) / 2);
+  // The tape grows almost in a straight line with the projection, so false position
+  // (with the Illinois correction) gets there in a handful of steps.
+  let p = hi;
+  for (let i = 0; i < 14; i++) {
+    p = (lo * fhi - hi * flo) / (fhi - flo);
+    const f = miss(p);
+    if (Math.abs(f) < 0.004) break;
+    if (f < 0) {
+      lo = p;
+      flo = f;
+      fhi /= 2;
+    } else {
+      hi = p;
+      fhi = f;
+      flo /= 2;
+    }
+  }
+  return shapeAt(under, bust, p);
 }
 
 function polygonArea(xz: Float32Array): number {
@@ -276,7 +355,7 @@ function polygonArea(xz: Float32Array): number {
   return Math.abs(sum) / 2;
 }
 
-const VOLUME_PHIS = angles(160);
+const VOLUME_PHIS = angles(120);
 
 /** Volume of one breast in the model, in mL: what the breasts add to the bare chest, halved. */
 export function breastVolume(s: Shape): number {
@@ -284,7 +363,7 @@ export function breastVolume(s: Shape): number {
   const bare = { ...s, projection: 0 };
   const from = s.apex - s.rDown;
   const to = s.apex + s.rUp;
-  const steps = 72;
+  const steps = 44;
   let sum = 0;
   for (let i = 0; i <= steps; i++) {
     const y = from + ((to - from) * i) / steps;

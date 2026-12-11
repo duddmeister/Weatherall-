@@ -22,6 +22,9 @@ export interface Size {
   half: number;
   below: number;
   above: number;
+  /** The scrotum: how far it hangs and half its depth. */
+  sacH: number;
+  sacD: number;
 }
 
 export interface Pose {
@@ -42,6 +45,8 @@ export interface Layout {
   /** Draw the reference as a see-through shell over the user's model. */
   ghost: boolean;
   collide: boolean;
+  /** How far upright models are lifted on a post, so the scrotum has room to hang. */
+  stand: number;
   draw(g: Guides, unit: Unit): void;
 }
 
@@ -55,79 +60,91 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
   const maxR = Math.max(a.reach, b.reach);
   const rulerLength = Math.ceil(maxL + 0.4) + 0.01;
 
-  if (view === 'side' || view === 'stack') {
-    // The same arrangement, upright or lying down: a ruler between the two, values outside.
-    const upright = view === 'side';
-    const s = maxR + (upright ? 1.35 : 1.8);
-    const axis = upright ? v(0, 1) : v(1, 0);
-    const cross = upright ? v(1, 0) : v(0, -1);
-    const under = upright ? v(0, 0, -1) : v(0, -1);
-    const origin = upright ? v(0, MOUNT) : v(-maxL / 2, s + b.reach + 2.1);
-    const at = (c: number, along = 0) => origin.clone().addScaledVector(cross, c).addScaledVector(axis, along);
-    const across = 2 * (s + maxR + (upright ? 0.9 : 2.4));
-    const along = maxL + 2;
+  // The scrotum hangs from a point a little way along the underside of the base (see pair.ts).
+  // Upright, that needs the model lifted by `lift`; lying down, `hang` is how far it reaches below the axis.
+  const lift = Math.max(a.sacH - 0.55 * a.sacD, b.sacH - 0.55 * b.sacD) + 0.5;
+  const hang = (m: Size) => 0.52 * m.reach + m.sacH;
+
+  if (view === 'side') {
+    // Standing, seen from the front, with a ruler between the two and the values outside.
+    const s = Math.max(maxR + 1.35, Math.max(a.sacD, b.sacD) * 1.5 + 0.9);
+    const y0 = MOUNT + lift;
+    const up = v(0, 1);
+    const cross = v(1, 0);
+    const under = v(0, 0, 1);
+    const h = maxL + 2 + lift;
     return {
       poses: [
-        { base: at(-s), dir: axis, under },
-        { base: at(s), dir: axis, under },
+        { base: v(-s, y0), dir: up, under },
+        { base: v(s, y0), dir: up, under },
       ],
       slices: null,
-      box: upright
-        ? { cx: 0, cy: along / 2 - 0.3, w: across, h: along }
-        : { cx: origin.x + maxL / 2, cy: origin.y, w: along + 1, h: across },
-      padX: upright ? 82 : 0,
-      azimuth: upright ? 0.3 : 0.16,
-      polar: upright ? 1.42 : 1.47,
+      box: { cx: 0, cy: h / 2 - 0.3, w: 2 * (s + maxR + 0.9), h },
+      padX: 82,
+      azimuth: 0.2,
+      polar: 1.42,
       ghost: false,
       collide: true,
+      stand: lift,
       draw(g, unit) {
-        g.ruler(at(0), axis, cross, rulerLength, unit);
-        g.dimension(
-          at(-s),
-          at(-s, a.length),
-          cross.clone().multiplyScalar(-(a.reach + (upright ? 0.65 : 0.9))),
-          len(a.length, unit),
-          'you',
-          upright ? 'l' : 'c',
-        );
-        g.dimension(
-          at(s),
-          at(s, b.length),
-          cross.clone().multiplyScalar(b.reach + (upright ? 0.65 : 0.9)),
-          len(b.length, unit),
-          'ref',
-          upright ? 'r' : 'c',
-        );
+        g.ruler(v(0, y0), up, cross, rulerLength, unit);
+        g.dimension(v(-s, y0), v(-s, y0 + a.length), v(-(a.reach + 0.65), 0), len(a.length, unit), 'you', 'l');
+        g.dimension(v(s, y0), v(s, y0 + b.length), v(b.reach + 0.65, 0), len(b.length, unit), 'ref', 'r');
+      },
+    };
+  }
+
+  if (view === 'stack') {
+    // Lying one above the other, bases in line. The ruler runs along the bottom, clear of everything that hangs.
+    const x0 = -maxL / 2;
+    const yb = hang(b) + 1.9;
+    const ya = yb + b.reach + 2.0 + hang(a);
+    const dir = v(1, 0);
+    const under = v(0, -1);
+    const h = ya + a.reach + 2.2;
+    return {
+      poses: [
+        { base: v(x0, ya), dir, under },
+        { base: v(x0, yb), dir, under },
+      ],
+      slices: null,
+      box: { cx: 0, cy: h / 2, w: maxL + 3, h },
+      padX: 0,
+      azimuth: 0.16,
+      polar: 1.47,
+      ghost: false,
+      collide: true,
+      stand: 0,
+      draw(g, unit) {
+        g.ruler(v(x0, 0.95), dir, v(0, -1), rulerLength, unit);
+        g.dimension(v(x0, ya), v(x0 + a.length, ya), v(0, a.reach + 0.9), len(a.length, unit), 'you');
+        g.dimension(v(x0, yb), v(x0 + b.length, yb), v(0, b.reach + 0.9), len(b.length, unit), 'ref');
       },
     };
   }
 
   if (view === 'tips') {
     const gap = 0.24;
-    const y = maxR + 2.3;
+    const y = Math.max(hang(a), hang(b)) + 1.9;
     const under = v(0, -1);
-    const rulerY = y - maxR - 1.0;
     const dimY = maxR + 0.9;
+    const h = y + maxR + 2.2;
     return {
       poses: [
         { base: v(-a.length - gap / 2, y), dir: v(1, 0), under },
         { base: v(b.length + gap / 2, y), dir: v(-1, 0), under },
       ],
       slices: null,
-      box: {
-        cx: (b.length - a.length) / 2,
-        cy: y - 0.2,
-        w: a.length + b.length + 2.4,
-        h: 2 * maxR + 5,
-      },
+      box: { cx: (b.length - a.length) / 2, cy: h / 2, w: a.length + b.length + 2.4, h },
       padX: 0,
       azimuth: 0.12,
       polar: 1.47,
       ghost: false,
       collide: true,
+      stand: 0,
       draw(g, unit) {
         g.ruler(
-          v(0, rulerY),
+          v(0, 0.95),
           v(1, 0),
           v(0, -1),
           Math.ceil(b.length + 0.4) + 0.01,
@@ -141,25 +158,28 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
   }
 
   if (view === 'overlay') {
-    const base = v(0, MOUNT);
+    const y0 = MOUNT + lift;
+    const base = v(0, y0);
     const dir = v(0, 1);
-    const under = v(0, 0, -1);
+    const under = v(0, 0, 1);
+    const h = maxL + 2 + lift;
     return {
       poses: [
         { base, dir, under },
         { base: base.clone(), dir, under },
       ],
       slices: null,
-      box: { cx: 0, cy: (maxL + 2) / 2 - 0.3, w: 2 * maxR + 6.4, h: maxL + 2 },
+      box: { cx: 0, cy: h / 2 - 0.3, w: 2 * maxR + 6.4, h },
       padX: 82,
       azimuth: 0.42,
       polar: 1.42,
       ghost: true,
       collide: false,
+      stand: lift,
       draw(g, unit) {
-        g.ruler(v(maxR + 1.9, MOUNT), dir, v(1, 0), rulerLength, unit);
-        g.dimension(base, v(0, MOUNT + a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.7);
-        g.dimension(base, v(0, MOUNT + b.length), v(-(maxR + 2.0), 0), len(b.length, unit), 'ref', 'l', 0.3);
+        g.ruler(v(maxR + 1.9, y0), dir, v(1, 0), rulerLength, unit);
+        g.dimension(base, v(0, y0 + a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.7);
+        g.dimension(base, v(0, y0 + b.length), v(-(maxR + 2.0), 0), len(b.length, unit), 'ref', 'l', 0.3);
       },
     };
   }
@@ -180,6 +200,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size): Layout {
     polar: 1.49,
     ghost: false,
     collide: false,
+    stand: 0,
     draw(g, unit) {
       const wa = a.below + a.above;
       const wb = b.below + b.above;

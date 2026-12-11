@@ -4,7 +4,7 @@ import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
 import { clamp, LIMITS, type Compare, type Measurement } from '../state';
-import { differenceRows, mark, pick, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
+import { differenceRows, mark, pick, presetRow, renderPercentiles, studyMeta, TapeField } from '../ui/kit';
 import type { App, Mode, Source } from './mode';
 
 export class PenisMode implements Mode {
@@ -68,6 +68,10 @@ export class PenisMode implements Mode {
         </div>
         <div class="fields" data-fields></div>
         <p class="tape-key"><i class="notch"></i> marks what you are comparing against</p>
+        <div class="seg" role="group" aria-label="Circumcision" data-cut>
+          <button type="button" data-v="cut">Circumcised</button>
+          <button type="button" data-v="uncut">Uncircumcised</button>
+        </div>
         <details class="more">
           <summary>How to measure so the comparison is fair</summary>
           <ul>
@@ -120,9 +124,23 @@ export class PenisMode implements Mode {
       refGirth: new TapeField({ id: 'p-ref-girth', label: 'Girth', tone: 'ref', onInput: setCustom('girth') }),
     };
     this.q('[data-fields]').append(this.fields.length.el, this.fields.girth.el);
-    this.q('[data-custom]').append(this.fields.refLength.el, this.fields.refGirth.el);
+    this.q('[data-custom]').append(
+      this.fields.refLength.el,
+      this.fields.refGirth.el,
+      presetRow((z) =>
+        this.app.update((s) => {
+          const f = s.penis.firmness;
+          const ref = resolveReference(s.penis.study, f);
+          s.penis.custom[f] = {
+            length: clamp(ref.length.mean + z * ref.length.sd, LIMITS[f].length),
+            girth: clamp(ref.girth.mean + z * ref.girth.sd, LIMITS[f].girth),
+          };
+        }),
+      ),
+    );
 
     pick(this.q('[data-firmness]'), (v) => this.app.update((s) => (s.penis.firmness = v as Firmness)));
+    pick(this.q('[data-cut]'), (v) => this.app.update((s) => (s.penis.cut = v === 'cut')));
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.penis.compare = v as Compare)));
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.penis.study = select.value)));
@@ -143,6 +161,7 @@ export class PenisMode implements Mode {
 
     mark(this.q('[data-firmness]'), s.firmness);
     mark(this.q('[data-compare]'), s.compare);
+    mark(this.q('[data-cut]'), s.cut ? 'cut' : 'uncut');
     this.q('[data-example]').hidden = s.edited;
     this.q('[data-custom]').hidden = !custom;
     this.q('[data-custom-note]').hidden = !custom;
@@ -193,7 +212,7 @@ export class PenisMode implements Mode {
       u,
     );
 
-    this.exhibit?.set({ user: me, ref: target, firmness: s.firmness, unit: u, view: s.view, tone: this.app.state.tone });
+    this.exhibit?.set({ user: me, ref: target, firmness: s.firmness, cut: s.cut, unit: u, view: s.view, tone: this.app.state.tone });
   }
 
   sources(): Source[] {

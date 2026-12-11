@@ -27,6 +27,15 @@ export const TUNING: Record<Firmness, ChainTuning> = {
   flaccid: { frequency: 1.7, retention: 0.006, gravity: 0.1, maxBend: 0.42, grabPull: 0.5 },
 };
 
+/**
+ * How much of the head the foreskin hides: none when circumcised; when not, it
+ * is drawn back to about the middle of the head when erect and covers it
+ * completely otherwise.
+ */
+type Cover = 'none' | 'partial' | 'full';
+/** Where the drawn-back foreskin ends, 0–1 along the head. */
+const EDGE = 0.38;
+
 interface Profile {
   L: number;
   R: number;
@@ -36,12 +45,14 @@ interface Profile {
   sulcus: number;
   tilt: number;
   ridge: number;
+  cover: Cover;
 }
 
-function makeProfile(L: number, girth: number, firmness: Firmness): Profile {
+function makeProfile(L: number, girth: number, firmness: Firmness, cut = true): Profile {
   const R = girth / TAU;
   const erect = firmness === 'erect';
   const head = Math.min(R * (erect ? 2.15 : 2.0), L * 0.42);
+  const cover: Cover = cut ? 'none' : erect ? 'partial' : 'full';
   return {
     L,
     R,
@@ -49,8 +60,10 @@ function makeProfile(L: number, girth: number, firmness: Firmness): Profile {
     neck: L - head,
     flare: erect ? 1.13 : 1.07,
     sulcus: erect ? 0.09 : 0.05,
-    tilt: 0.13 * head,
+    // Under a foreskin that covers everything there is no slanted rim to show.
+    tilt: cover === 'full' ? 0 : 0.13 * head,
     ridge: erect ? 0.05 : 0.03,
+    cover,
   };
 }
 
@@ -76,19 +89,39 @@ function radial(y: number, phi: number, p: Profile): number {
   const under = Math.exp(-((fold(phi) / 0.5) ** 2));
   const flare = 1 + (p.flare - 1) * (1 - 0.7 * under);
   const neck = 0.985 - p.sulcus * (1 - 0.6 * under);
+  const t = clamp01(ys / p.neck);
+  const shaft =
+    (1 + 0.02 * Math.sin(Math.PI * t) - 0.03 * (t - 0.5)) * (1 + 0.08 * Math.exp(-((ys / (0.7 * p.R)) ** 2)));
   let rho: number;
-  if (u <= 0) {
-    const t = clamp01(ys / p.neck);
-    const body = 1 + 0.02 * Math.sin(Math.PI * t) - 0.03 * (t - 0.5);
-    const base = 1 + 0.08 * Math.exp(-((ys / (0.7 * p.R)) ** 2));
-    const dip = Math.exp(-(((ys - p.neck) / (0.3 * p.R)) ** 2));
-    rho = body * base;
-    rho += (neck - rho) * dip;
-  } else if (u < RIM_AT) {
-    rho = neck + (flare - neck) * smooth(0, 1, u / RIM_AT);
+  if (p.cover === 'full') {
+    // A sleeve of skin over the head: the rim shows faintly through it, then it narrows to a soft closed tip.
+    const hint = 1 + 0.045 * Math.exp(-(((u - 0.16) / 0.13) ** 2));
+    const taper = 1 - 0.6 * smooth(0.4, 0.96, u);
+    const close = u < 0.88 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.88) / 0.12) ** 2));
+    rho = (u <= 0 ? shaft : 0.985) * hint * taper * close;
   } else {
-    const x = Math.min(1, (u - RIM_AT) / (1 - RIM_AT));
-    rho = flare * Math.pow(Math.max(0, 1 - Math.pow(x, DOME_P)), 1 / DOME_Q);
+    // The head itself: the groove behind the rim, the rim, then the dome.
+    let head: number;
+    if (u <= 0) {
+      const dip = Math.exp(-(((ys - p.neck) / (0.3 * p.R)) ** 2));
+      head = shaft + (neck - shaft) * dip;
+    } else if (u < RIM_AT) {
+      head = neck + (flare - neck) * smooth(0, 1, u / RIM_AT);
+    } else {
+      const x = Math.min(1, (u - RIM_AT) / (1 - RIM_AT));
+      head = flare * Math.pow(Math.max(0, 1 - Math.pow(x, DOME_P)), 1 / DOME_Q);
+    }
+    if (p.cover === 'none') {
+      rho = head;
+    } else {
+      // Foreskin drawn back: it bridges the groove, lies over the rim and ends in a rolled edge.
+      const under0 = u <= 0 ? shaft : Math.max(head, 0.985);
+      const skin =
+        u <= 0
+          ? 0.05 * smooth(-0.7, -0.1, u)
+          : 0.05 * (1 - smooth(EDGE - 0.03, EDGE + 0.05, u)) + 0.035 * Math.exp(-(((u - EDGE) / 0.05) ** 2));
+      rho = Math.max(head, under0 * (u <= EDGE + 0.05 ? 1 : 0)) + skin;
+    }
   }
   const oval = 1 - 0.03 * Math.cos(2 * phi);
   const onShaft = 1 - smooth(-0.3, 0.25, u);
@@ -97,7 +130,7 @@ function radial(y: number, phi: number, p: Profile): number {
 
 /** Outline of the mid-shaft cross-section, scaled so its perimeter is exactly the girth. */
 export function sectionOutline(girth: number, firmness: Firmness, points = RADIAL): Float32Array {
-  const p = makeProfile(12, girth, firmness);
+  const p = makeProfile(Math.max(12, girth), girth, firmness);
   const out = new Float32Array(points * 2);
   const y = p.neck / 2;
   for (let i = 0; i < points; i++) {
@@ -136,6 +169,7 @@ export class Body {
   length = 0;
   girth = 0;
   firmness: Firmness = 'erect';
+  cut = true;
 
   private profile!: Profile;
   private scale = 1;
@@ -170,13 +204,14 @@ export class Body {
     this.mesh.frustumCulled = false;
   }
 
-  setShape(length: number, girth: number, firmness: Firmness): void {
-    if (length === this.length && girth === this.girth && firmness === this.firmness) return;
+  setShape(length: number, girth: number, firmness: Firmness, cut = true): void {
+    if (length === this.length && girth === this.girth && firmness === this.firmness && cut === this.cut) return;
     this.length = length;
     this.girth = girth;
     this.firmness = firmness;
+    this.cut = cut;
     Object.assign(this.chain.tuning, TUNING[firmness]);
-    const p = (this.profile = makeProfile(length, girth, firmness));
+    const p = (this.profile = makeProfile(length, girth, firmness, cut));
 
     // Scale so the mid-shaft perimeter is exactly the girth.
     const mid = new Float32Array(RADIAL * 2);
@@ -215,9 +250,10 @@ export class Body {
     }
     this.geometry.attributes.uv.needsUpdate = true;
 
-    // Two draw groups, so the head can take a smoother, glossier material than the shaft.
+    // Two draw groups, so the bare part of the head can take a smoother, glossier material than skin.
+    const bareFrom = p.cover === 'none' ? p.neck - 0.1 * p.R : p.cover === 'partial' ? p.neck + (EDGE + 0.04) * p.head : Infinity;
     let headRing = RINGS_SHAFT;
-    while (headRing < RINGS - 2 && this.ringY[headRing] < p.neck - 0.1 * p.R) headRing++;
+    while (headRing < RINGS - 1 && this.ringY[headRing] < bareFrom) headRing++;
     const perRing = RADIAL * 6;
     this.geometry.clearGroups();
     this.geometry.addGroup(0, headRing * perRing, 0);
@@ -265,23 +301,43 @@ export class Body {
       for (let i = 0; i < COLS; i++) {
         const phi = (i / RADIAL) * TAU;
         const k = (j * COLS + i) * 3;
-        const u = (slanted(y, phi, p) - p.neck) / p.head;
-        const head = smooth(-0.05, 0.1, u);
+        const ys = slanted(y, phi, p);
+        const u = (ys - p.neck) / p.head;
+        // How much of this point is bare head rather than skin.
+        const head =
+          p.cover === 'none' ? smooth(-0.05, 0.1, u) : p.cover === 'partial' ? smooth(EDGE - 0.02, EDGE + 0.05, u) : 0;
         const f = fold(phi);
         // Shaft: a touch deeper at the base and along the seam underneath.
         let shade = 1 - 0.1 * Math.exp(-((y / (1.3 * p.R)) ** 2));
         shade *= 1 - 0.07 * Math.exp(-((f / 0.11) ** 2)) * (1 - head);
         shade *= 1 + 0.025 * Math.sin(y * 2.1 + phi * 3) * (1 - head);
-        // Head: deepest in the groove behind the rim, lighter toward the tip.
-        const groove = 1 - 0.14 * Math.exp(-(((u + 0.02) / 0.07) ** 2));
-        const lift = 1 + 0.06 * smooth(0.3, 1, u);
-        let r = (skin.r + (headTone.r - skin.r) * head) * shade * groove * lift;
-        let g = (skin.g + (headTone.g - skin.g) * head) * shade * groove * lift;
-        let b = (skin.b + (headTone.b - skin.b) * head) * shade * groove * lift;
+        let groove = 1;
+        let blush = 0;
+        if (p.cover === 'none') {
+          // Deepest in the groove behind the rim. The band of skin just behind it is the paler,
+          // pinker inner skin left by circumcision, ending at a faint scar line.
+          groove = 1 - 0.14 * Math.exp(-(((u + 0.02) / 0.07) ** 2));
+          const back = (p.neck - ys) / p.R;
+          blush = 0.2 * (1 - smooth(0.75, 1.0, back)) * (1 - head);
+          shade *= 1 - 0.05 * Math.exp(-(((back - 0.92) / 0.07) ** 2));
+        } else if (p.cover === 'partial') {
+          // A shadow where the skin's edge meets the head.
+          groove = 1 - 0.18 * Math.exp(-(((u - EDGE - 0.035) / 0.03) ** 2));
+        } else {
+          // Gathered folds at the closed tip.
+          const tip = smooth(0.55, 0.97, u);
+          shade *= 1 - 0.1 * tip * (0.5 + 0.5 * Math.cos(phi * 11));
+          shade *= 1 - 0.22 * smooth(0.9, 1, u);
+        }
+        const mix = Math.max(head, blush);
+        const lift = 1 + 0.06 * smooth(0.3, 1, u) * head;
+        let r = (skin.r + (headTone.r - skin.r) * mix) * shade * groove * lift;
+        let g = (skin.g + (headTone.g - skin.g) * mix) * shade * groove * lift;
+        let b = (skin.b + (headTone.b - skin.b) * mix) * shade * groove * lift;
         // The opening: a short slit across the tip.
         const a = this.offA[j * COLS + i];
         const w = this.offB[j * COLS + i];
-        if (u > 0.9) {
+        if (u > 0.9 && p.cover !== 'full') {
           const slit =
             Math.exp(-((w / (0.05 * p.R)) ** 2)) * Math.exp(-((a / (0.2 * p.R)) ** 2)) * smooth(0.9, 0.97, u);
           r += (dark.r - r) * slit * 0.8;

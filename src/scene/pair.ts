@@ -3,6 +3,7 @@ import { Body, reach } from './body';
 import { SUB_DT, substep } from './chain';
 import type { Guides } from './guides';
 import { computeLayout, MOUNT, type Layout, type Size, type ViewId } from './layouts';
+import { Sac, sacSize } from './sac';
 import { Slice } from './slice';
 import type { Drag, Exhibit, Frame, Kit } from './stage';
 import type { Firmness } from '../data/studies';
@@ -12,6 +13,8 @@ export interface PairData {
   user: { length: number; girth: number };
   ref: { length: number; girth: number };
   firmness: Firmness;
+  /** Circumcised or not; applies to both models so the comparison is like for like. */
+  cut: boolean;
   unit: Unit;
   view: ViewId;
   tone: string;
@@ -19,9 +22,13 @@ export interface PairData {
 
 interface Rig {
   body: Body;
+  sac: Sac;
+  /** The coloured disc it is mounted on, and the post that lifts it when it stands upright. */
   mount: THREE.Mesh;
+  post: THREE.Mesh;
   base: THREE.Vector3;
   quat: THREE.Quaternion;
+  stand: number;
   goalBase: THREE.Vector3;
   goalQuat: THREE.Quaternion;
 }
@@ -36,6 +43,7 @@ export class PairExhibit implements Exhibit {
   private readonly rigs: [Rig, Rig];
   private readonly slices: [Slice, Slice];
   private readonly skins: THREE.MeshPhysicalMaterial[];
+  private readonly sacSkin: THREE.MeshPhysicalMaterial;
   private data: PairData | null = null;
   private layout: Layout | null = null;
   private readonly shown = { ul: 0, ug: 0, rl: 0, rg: 0 };
@@ -45,16 +53,24 @@ export class PairExhibit implements Exhibit {
   constructor(private readonly kit: Kit) {
     // Shaft, then head: the head is smoother and catches more light.
     this.skins = [kit.skin(0.52, 0.08, 0.7), kit.skin(0.38, 0.26, 0.16)];
+    // Looser, more wrinkled skin.
+    this.sacSkin = kit.skin(0.6, 0.03, 1.5);
     const rig = (): Rig => {
       const body = new Body(this.skins);
-      const mount = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
-      mount.castShadow = true;
-      this.root.add(body.mesh, mount);
+      const sac = new Sac(this.sacSkin);
+      const paint = new THREE.MeshStandardMaterial({ roughness: 0.5 });
+      const mount = new THREE.Mesh(kit.disc, paint);
+      const post = new THREE.Mesh(kit.disc, paint);
+      mount.castShadow = post.castShadow = true;
+      this.root.add(body.mesh, sac.mesh, mount, post);
       return {
         body,
+        sac,
         mount,
+        post,
         base: new THREE.Vector3(),
         quat: new THREE.Quaternion(),
+        stand: 0,
         goalBase: new THREE.Vector3(),
         goalQuat: new THREE.Quaternion(),
       };
@@ -72,7 +88,10 @@ export class PairExhibit implements Exhibit {
     const prev = this.data;
     this.data = data;
     if (!prev || prev.tone !== data.tone) {
-      for (const r of this.rigs) r.body.setTone(data.tone);
+      for (const r of this.rigs) {
+        r.body.setTone(data.tone);
+        r.sac.setTone(data.tone);
+      }
       for (const s of this.slices) s.setTone(data.tone);
     }
     this.viewKey = data.view;
@@ -104,18 +123,25 @@ export class PairExhibit implements Exhibit {
     const d = this.data;
     if (!d) return;
     const s = this.shown;
-    this.rigs[0].body.setShape(s.ul, s.ug, d.firmness);
-    this.rigs[1].body.setShape(s.rl, s.rg, d.firmness);
+    this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut);
+    this.rigs[1].body.setShape(s.rl, s.rg, d.firmness, d.cut);
+    this.rigs[0].sac.setShape(s.ug);
+    this.rigs[1].sac.setShape(s.rg);
     this.slices[0].setShape(s.ug, d.firmness);
     this.slices[1].setShape(s.rg, d.firmness);
-    const size = (length: number, girth: number, slice: Slice): Size => ({
-      length,
-      girth,
-      reach: reach(girth, d.firmness),
-      half: slice.half,
-      below: slice.below,
-      above: slice.above,
-    });
+    const size = (length: number, girth: number, slice: Slice): Size => {
+      const sac = sacSize(girth);
+      return {
+        length,
+        girth,
+        reach: reach(girth, d.firmness),
+        half: slice.half,
+        below: slice.below,
+        above: slice.above,
+        sacH: sac.height,
+        sacD: sac.halfDepth,
+      };
+    };
     const layout = (this.layout = computeLayout(
       d.view,
       size(s.ul, s.ug, this.slices[0]),
@@ -129,11 +155,14 @@ export class PairExhibit implements Exhibit {
       basis.makeBasis(pose.under, pose.dir, tmp.crossVectors(pose.under, pose.dir));
       r.goalQuat.setFromRotationMatrix(basis);
       const ghosted = layout.ghost && i === 1;
-      r.body.mesh.visible = !cut;
+      r.body.mesh.visible = r.sac.mesh.visible = !cut;
       r.body.mesh.material = ghosted ? this.kit.ghost : this.skins;
-      r.body.mesh.castShadow = !ghosted;
-      r.body.mesh.renderOrder = ghosted ? 2 : 0;
+      r.sac.mesh.material = ghosted ? this.kit.ghost : this.sacSkin;
+      r.body.mesh.castShadow = r.sac.mesh.castShadow = !ghosted;
+      r.body.mesh.renderOrder = r.sac.mesh.renderOrder = ghosted ? 2 : 0;
       r.mount.visible = !cut;
+      // Only one post is needed when the two stand in the same place.
+      r.post.visible = !cut && !ghosted;
       const rad = reach(r.body.girth, d.firmness) * 1.22 + 0.55 + (ghosted ? 0.5 : 0);
       r.mount.scale.set(rad, ghosted ? MOUNT * 0.6 : MOUNT, rad);
     });
@@ -152,8 +181,10 @@ export class PairExhibit implements Exhibit {
     for (const r of this.rigs) {
       r.base.copy(r.goalBase);
       r.quat.copy(r.goalQuat);
+      r.stand = this.layout?.stand ?? 0;
       this.place(r);
       r.body.chain.snap();
+      r.sac.rest();
     }
   }
 
@@ -161,10 +192,20 @@ export class PairExhibit implements Exhibit {
     const dir = tmpDir.set(0, 1, 0).applyQuaternion(r.quat);
     const under = tmpUnder.set(1, 0, 0).applyQuaternion(r.quat);
     r.body.setFrame(r.base, dir, under);
+    // The scrotum hangs from the underside, a little way along from the base.
+    const radius = r.body.girth / (2 * Math.PI);
+    r.sac.setAnchor(tmp.copy(r.base).addScaledVector(under, 0.6 * radius).addScaledVector(dir, 0.55 * r.sac.halfDepth));
+
+    // The disc sits at the far end of the post; with no post it is the plate the base is fixed to.
     // A ghosted model's disc sits just under the solid one's, so the two never fight for the same surface.
     const sunk = r.body.mesh.material === this.kit.ghost ? 0.14 : 0;
-    r.mount.position.copy(r.base).addScaledVector(dir, -r.mount.scale.y / 2 - sunk);
+    r.mount.position.copy(r.base).addScaledVector(dir, -r.stand - r.mount.scale.y / 2 - sunk);
     r.mount.quaternion.copy(r.quat);
+    const lifted = r.stand > 0.05;
+    r.post.scale.set(0.55 * radius, Math.max(r.stand, 0.01), 0.55 * radius);
+    r.post.position.copy(r.base).addScaledVector(dir, -r.stand / 2);
+    r.post.quaternion.copy(r.quat);
+    if (!lifted) r.post.scale.setScalar(0.0001);
   }
 
   update(dt: number, still: boolean): boolean {
@@ -190,27 +231,43 @@ export class PairExhibit implements Exhibit {
 
     // Models travel to their places; the chains trail behind and settle.
     const kp = still ? 1 : 1 - Math.exp(-dt * 7);
+    const stand = this.layout.stand;
     for (const r of this.rigs) {
-      if (r.base.distanceToSquared(r.goalBase) > 1e-6 || r.quat.angleTo(r.goalQuat) > 1e-3) {
+      if (
+        r.base.distanceToSquared(r.goalBase) > 1e-6 ||
+        r.quat.angleTo(r.goalQuat) > 1e-3 ||
+        Math.abs(r.stand - stand) > 1e-3
+      ) {
         r.base.lerp(r.goalBase, kp);
         r.quat.slerp(r.goalQuat, kp);
+        r.stand += (stand - r.stand) * kp;
         busy = true;
       } else {
         r.base.copy(r.goalBase);
         r.quat.copy(r.goalQuat);
+        r.stand = stand;
       }
       this.place(r);
       if (still && r.body.chain.grabIndex < 0) r.body.chain.snap();
+      if (still && !r.sac.held) r.sac.rest();
     }
 
     const chains = [this.rigs[0].body.chain, this.rigs[1].body.chain];
     this.acc += dt;
     while (this.acc >= SUB_DT) {
       substep(chains, this.layout.collide);
+      if (!still) for (const r of this.rigs) r.sac.step(SUB_DT);
       this.acc -= SUB_DT;
     }
     if (!this.layout.slices) {
-      for (const r of this.rigs) r.body.deform();
+      for (const r of this.rigs) {
+        r.body.deform();
+        // Its front faces whichever of "along the shaft" and "the underside" is level with the ground.
+        const dir = tmpDir.set(0, 1, 0).applyQuaternion(r.quat);
+        const forward = tmp.set(1, 0, 0).applyQuaternion(r.quat).add(dir).setY(0);
+        r.sac.place(forward);
+        if (r.sac.held || r.sac.unrest() > 0.02) busy = true;
+      }
       if (chains[0].unrest() > 0.004 || chains[1].unrest() > 0.004) busy = true;
     }
     return busy;
@@ -222,28 +279,47 @@ export class PairExhibit implements Exhibit {
     this.rigs.forEach((r, i) => {
       const side = (i === 0 ? 1 : -1) * 38 * strength;
       r.body.chain.kick(r.body.tip, tmpDir.copy(right).multiplyScalar(side), r.body.length * 0.45);
+      r.sac.kick(tmpDir.copy(right).multiplyScalar(-side * 0.6), SUB_DT);
     });
   }
 
   pick(raycaster: THREE.Raycaster, camera: THREE.Camera): Drag | null {
     if (!this.layout || this.layout.slices) return null;
-    const bodies = this.rigs.filter((r) => r.body.mesh.visible);
+    const rigs = this.rigs.filter((r) => r.body.mesh.visible);
     const hits = raycaster.intersectObjects(
-      bodies.map((r) => r.body.mesh),
+      rigs.flatMap((r) => [r.body.mesh, r.sac.mesh]),
       false,
     );
     // The see-through shell is drawn last but should not steal the touch from the solid model inside it.
     const hit = hits.find((h) => (h.object as THREE.Mesh).material !== this.kit.ghost) ?? hits[0];
     if (!hit) return null;
-    const rig = bodies.find((r) => r.body.mesh === hit.object)!;
-    const chain = rig.body.chain;
-    const index = chain.nearest(hit.point);
-    const node = new THREE.Vector3(chain.pos[index * 3], chain.pos[index * 3 + 1], chain.pos[index * 3 + 2]);
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(
-      camera.getWorldDirection(new THREE.Vector3()),
-      hit.point,
-    );
     const point = hit.point.clone();
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), point);
+
+    const swinging = rigs.find((r) => r.sac.mesh === hit.object);
+    if (swinging) {
+      const sac = swinging.sac;
+      const offset = sac.bob.clone().sub(point);
+      sac.held = true;
+      sac.target.copy(sac.bob);
+      return {
+        move: (ray) => {
+          const at = ray.intersectPlane(plane, tmp);
+          if (at) sac.target.copy(at).add(offset);
+        },
+        end: (tap, cam) => {
+          sac.held = false;
+          if (!tap) return;
+          const side = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+          sac.kick(side.multiplyScalar(Math.random() < 0.5 ? -32 : 32), SUB_DT);
+        },
+      };
+    }
+
+    const rig = rigs.find((r) => r.body.mesh === hit.object)!;
+    const chain = rig.body.chain;
+    const index = chain.nearest(point);
+    const node = new THREE.Vector3(chain.pos[index * 3], chain.pos[index * 3 + 1], chain.pos[index * 3 + 2]);
     const offset = node.clone().sub(point);
     chain.grabIndex = index;
     chain.grabTarget.copy(node);
