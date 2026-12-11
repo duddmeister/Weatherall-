@@ -138,3 +138,15 @@ export function widthFit(girthCm: number): { across: number; where: WidthFit } {
   const where: WidthFit = across < r0 ? 'under' : across <= r1 ? 'rest' : across < f0 ? 'between' : across <= f1 ? 'filled' : 'over';
   return { across, where };
 }
+
+/**
+ * "Grower" or "shower", by the one published cut-off: a penis that gains 4 cm or more in length
+ * from flaccid to erect is a grower (Yafi 2018, 274 men seen at a clinic, of whom 26% were).
+ */
+export const GROWER_GAIN_CM = 4;
+
+export function growth(flaccidLengthCm: number, erectLengthCm: number): { gain: number; grower: boolean } {
+  const gain = erectLengthCm - flaccidLengthCm;
+  // Compared as it is shown, to one decimal, so that "gains 4.0 cm" never reads as short of 4.
+  return { gain, grower: Math.round(gain * 10) >= GROWER_GAIN_CM * 10 };
+}

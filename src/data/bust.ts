@@ -129,6 +129,7 @@ export function resolveBust(studyId: string): BustReference {
 export const UK_CUPS = ['AA', 'A', 'B', 'C', 'D', 'DD', 'E', 'F', 'FF', 'G', 'GG', 'H', 'HH', 'J', 'JJ', 'K'];
 const US_CUPS = ['AA', 'A', 'B', 'C', 'D', 'DD', 'DDD', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
 const EU_CUPS = ['AA', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+const JP_CUPS = ['AA', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
 export const UK_BANDS = [28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48];
 
 const pick = (list: string[], i: number) => list[Math.max(0, Math.min(list.length - 1, i))];
@@ -137,6 +138,11 @@ export interface BraSize {
   uk: string;
   us: string;
   eu: string;
+  /** France, Belgium and Spain; Italy; Australia and New Zealand; Japan. */
+  fr: string;
+  it: string;
+  au: string;
+  jp: string;
   /** The UK band and the cup step the measurements land on. */
   band: number;
   cup: number;
@@ -153,10 +159,19 @@ export function braSize(underCm: number, bustCm: number): BraSize {
   const eu = Math.max(60, Math.min(110, 5 * Math.round(underCm / 5)));
   const cup = Math.max(0, Math.min(UK_CUPS.length - 1, Math.floor((bustCm - underCm - 10) / 2)));
   const band = eu / 2.5 + 4;
+  // Japan measures the cup for itself (JIS L 4006): a letter for every 2.5 cm of bust over
+  // under-bust, with A at 10 cm, and writes it before the band.
+  const jp = Math.max(0, Math.min(JP_CUPS.length - 1, Math.round((bustCm - underCm - 7.5) / 2.5)));
   return {
     uk: `${band}${pick(UK_CUPS, cup)}`,
     us: `${band}${pick(US_CUPS, cup)}`,
     eu: `${eu}${pick(EU_CUPS, cup)}`,
+    // France adds 15 to the European band; Italy counts bands from 1 at 65 cm; Australia uses its
+    // dress sizes, 22 under the UK band, with UK cups.
+    fr: `${eu + 15}${pick(EU_CUPS, cup)}`,
+    it: `${(eu - 60) / 5}${pick(EU_CUPS, cup)}`,
+    au: `${band - 22}${pick(UK_CUPS, cup)}`,
+    jp: `${pick(JP_CUPS, jp)}${eu}`,
     band,
     cup,
   };

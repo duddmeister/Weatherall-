@@ -43,6 +43,8 @@ export interface PenisState {
   shape: PairShape;
   /** Which way it points when erect, in degrees above level: it decides how much of it its owner can see. */
   angle: number;
+  /** A depth of the person's own choosing for the inside view, in centimetres, or null for the average. */
+  depth: number | null;
   /** False until the person changes a measurement, so the examples can be labelled as such. */
   edited: boolean;
 }
@@ -55,6 +57,11 @@ export interface BustState {
   customLabel: string | null;
   /** The "what if": millilitres to add to each breast, or to take away when negative. */
   whatIf: number;
+  /**
+   * Each side measured for itself: from the middle of the chest, over the fullest part, to the
+   * middle of the back. When set, the bust is their sum and the difference in size follows from them.
+   */
+  sides: { left: number; right: number } | null;
   /** The UK size the person actually wears, to check against what they measure. */
   worn: { band: number; cup: number } | null;
   compare: Compare;
@@ -76,6 +83,14 @@ export interface AppState {
   trueSize: boolean;
   /** Blur every figure on screen, for when someone is nearby. */
   hideNumbers: boolean;
+  /** Light, dark, or whichever the phone is set to. */
+  theme: 'auto' | 'light' | 'dark';
+  /** In the app: keep it out of screenshots and blank in the list of recent apps. */
+  secure: boolean;
+  /** In the app: go under a neutral name and icon on the home screen. */
+  plain: boolean;
+  /** In the app: a reminder to measure again, every so many months; 0 for none. */
+  remind: 0 | 1 | 3;
   /** The PIN that opens the app, kept only as a salted hash. */
   lock: { salt: string; hash: string } | null;
   saved: Saved[];
@@ -114,6 +129,10 @@ export function defaults(): AppState {
     pxPerCm: null,
     trueSize: false,
     hideNumbers: false,
+    theme: 'auto',
+    secure: true,
+    plain: false,
+    remind: 0,
     lock: null,
     saved: [],
     penis: {
@@ -135,14 +154,16 @@ export function defaults(): AppState {
       cut: true,
       shape: { curve: 0, side: 0, taper: 0 },
       angle: 20,
+      depth: null,
       edited: false,
     },
     bust: {
       size: { under: 78, bust: 95 },
-      form: { skew: 0, spread: 0 },
+      form: { skew: 0, spread: 0, sag: 0 },
       custom: { under: 75, bust: 88 },
       customLabel: null,
       whatIf: 0,
+      sides: null,
       worn: null,
       compare: 'study',
       study: DEFAULT_BUST_STUDY,
@@ -151,6 +172,9 @@ export function defaults(): AppState {
     },
   };
 }
+
+/** The shallowest and deepest a chosen depth for the inside view can be, in centimetres. */
+export const DEPTH_LIMITS: [number, number] = [5, 18];
 
 export const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
 
@@ -208,8 +232,9 @@ export function readSaved(raw: unknown): Saved | null {
       bust: {
         size,
         form: {
-          skew: num(fm.skew) ? clamp(fm.skew, [-0.3, 0.3]) : 0,
+          skew: num(fm.skew) ? clamp(fm.skew, [-0.6, 0.6]) : 0,
           spread: num(fm.spread) ? clamp(fm.spread, [-1, 1]) : 0,
+          sag: num(fm.sag) ? clamp(fm.sag, [-1, 1]) : 0,
         },
       },
     };
@@ -231,6 +256,10 @@ export function parseState(raw: unknown): AppState {
   if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
   if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
   s.hideNumbers = o.hideNumbers === true;
+  if (o.theme === 'light' || o.theme === 'dark') s.theme = o.theme;
+  s.secure = o.secure !== false;
+  s.plain = o.plain === true;
+  if (o.remind === 1 || o.remind === 3) s.remind = o.remind;
   if (o.lock && typeof o.lock.salt === 'string' && typeof o.lock.hash === 'string') {
     s.lock = { salt: o.lock.salt, hash: o.lock.hash };
   }
@@ -248,6 +277,7 @@ export function parseState(raw: unknown): AppState {
   if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
   if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
   if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
+  if (num(p.depth)) s.penis.depth = clamp(p.depth, DEPTH_LIMITS);
   const sh = (p.shape ?? {}) as Partial<PairShape>;
   if (num(sh.curve)) s.penis.shape.curve = clamp(sh.curve, [-40, 40]);
   if (num(sh.side)) s.penis.shape.side = clamp(sh.side, [-30, 30]);
@@ -258,8 +288,14 @@ export function parseState(raw: unknown): AppState {
   readBust(s.bust.size, b.size);
   readBust(s.bust.custom, b.custom);
   const fm = (b.form ?? {}) as Partial<BustForm>;
-  if (num(fm.skew)) s.bust.form.skew = clamp(fm.skew, [-0.3, 0.3]);
+  if (num(fm.skew)) s.bust.form.skew = clamp(fm.skew, [-0.6, 0.6]);
   if (num(fm.spread)) s.bust.form.spread = clamp(fm.spread, [-1, 1]);
+  if (num(fm.sag)) s.bust.form.sag = clamp(fm.sag, [-1, 1]);
+  const sd = b.sides;
+  if (sd && num(sd.left) && num(sd.right) && sd.left > 20 && sd.right > 20) {
+    // The two sides are the bust, so they are only kept if they still add up to it.
+    if (Math.abs(sd.left + sd.right - s.bust.size.bust) < 0.3) s.bust.sides = { left: sd.left, right: sd.right };
+  }
   if (compare(b.compare)) s.bust.compare = b.compare;
   if (typeof b.customLabel === 'string') s.bust.customLabel = b.customLabel.slice(0, 24);
   if (num(b.whatIf)) s.bust.whatIf = clamp(Math.round(b.whatIf / 25) * 25, [-600, 800]);

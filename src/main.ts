@@ -221,6 +221,7 @@ function render(): void {
   el.trueState.textContent = s.pxPerCm ? t('calibrated') : t('not calibrated yet');
   $('calibrate-open').textContent = s.pxPerCm ? t('Recalibrate') : t('Calibrate');
   el.hint.textContent = real ? t('Shown at real size. Drag to move around.') : mode.hint();
+  stage?.setHintHeight(el.hint.offsetHeight);
   const versus = mode.referenceLabel();
   el.legend.innerHTML =
     `<span><i class="sw sw-you"></i>${t('You')}</span>` + (versus ? `<span><i class="sw sw-ref"></i>${versus}</span>` : '');

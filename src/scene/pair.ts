@@ -35,6 +35,8 @@ export interface PairData {
   rise: { soft: { length: number; girth: number }; hard: { length: number; girth: number } };
   /** Which way it points in the view from the person's own eyes, in degrees above level. */
   angle: number;
+  /** A depth for the inside view other than the average, in centimetres, or null. */
+  depth: number | null;
 }
 
 interface Rig {
@@ -239,6 +241,7 @@ export class PairExhibit implements Exhibit {
         // A soft penis hangs; stretched, it is being held out straight.
         d.firmness === 'flaccid',
         d.angle,
+        d.depth,
       );
     }
     const layout = this.layout;

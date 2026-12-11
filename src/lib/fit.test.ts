@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFit, condomFit, fitAdvice, insideFit, sisterSizes, widthFit } from './fit';
+import { checkFit, condomFit, fitAdvice, growth, insideFit, sisterSizes, widthFit } from './fit';
 
 describe('condom fit', () => {
   it('puts an average girth in the regular range that standard condoms are made in', () => {
@@ -98,5 +98,17 @@ describe('width against the measured ranges', () => {
     expect(widthFit(12).where).toBe('between'); // 3.8 cm
     expect(widthFit(16.5).where).toBe('filled'); // 5.3 cm
     expect(widthFit(22).where).toBe('over'); // 7.0 cm
+  });
+});
+
+describe('grower or shower', () => {
+  it('calls a gain of 4 cm or more a grower', () => {
+    expect(growth(9.2, 13.1).grower).toBe(false);
+    expect(growth(8, 13.5).grower).toBe(true);
+    expect(growth(9, 13).grower).toBe(true);
+    expect(growth(9.04, 13).gain).toBeCloseTo(3.96, 9);
+    // 3.96 is shown as 4.0, so it counts as 4.0.
+    expect(growth(9.04, 13).grower).toBe(true);
+    expect(growth(9.06, 13).grower).toBe(false);
   });
 });

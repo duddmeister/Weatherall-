@@ -94,7 +94,7 @@ const v = (x: number, y: number, z = 0) => new Vector3(x, y, z);
  * Where everything goes for a view. With `hanging`, the standing views hang the
  * models from a rail instead, the way a soft penis actually sits.
  */
-export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, angle = 0): Layout {
+export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, angle = 0, ownDepth: number | null = null): Layout {
   if (view === 'own') return ownLayout(a, angle);
 
   const maxL = Math.max(a.length, b.length);
@@ -208,8 +208,9 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
     // The person's own model lying inside a canal the depth of an average vagina at rest, entrance at x = 0.
     // A model longer than the canal is deep goes in as far as it can; the rest stays outside. The comparison
     // is not drawn as a second model: its length is marked off underneath, from where its base would be.
-    const depth = CANAL.back.mean;
-    const cervix = CANAL.front.mean;
+    // The average, or a depth of the person's own choosing with the cervix the same share of the way in.
+    const depth = ownDepth ?? CANAL.back.mean;
+    const cervix = (depth * CANAL.front.mean) / CANAL.back.mean;
     const gapA = Math.max(0, a.length - depth);
     const gapB = Math.max(0, b.length - depth);
     const out = Math.max(gapA, gapB);

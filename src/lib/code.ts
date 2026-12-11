@@ -64,7 +64,7 @@ export function encodeSet(e: Saved): string {
     });
   }
   const b = e.bust!;
-  return wrap({ k: 's', m: 'b', n: e.name, t: Math.round(e.at / 1000), s: [b.size.under, b.size.bust].map(round), f: [b.form.skew, b.form.spread].map(round) });
+  return wrap({ k: 's', m: 'b', n: e.name, t: Math.round(e.at / 1000), s: [b.size.under, b.size.bust].map(round), f: [b.form.skew, b.form.spread, b.form.sag ?? 0].map(round) });
 }
 
 /** Everything in the app except the PIN, which stays with the phone it was set on. */
@@ -104,7 +104,7 @@ export function decode(text: string): Decoded {
       o.m === 'p'
         ? { ...base, mode: 'penis', penis: { sizes: { erect: pair(0), flaccid: pair(2), stretched: pair(4) }, cut: o.c !== 0, shape: { curve: h[0], side: h[1], taper: h[2] } } }
         : o.m === 'b'
-          ? { ...base, mode: 'bust', bust: { size: { under: s[0], bust: s[1] }, form: { skew: f[0], spread: f[1] } } }
+          ? { ...base, mode: 'bust', bust: { size: { under: s[0], bust: s[1] }, form: { skew: f[0], spread: f[1], sag: f[2] } } }
           : null,
     );
     // A set whose numbers were missing comes back as the examples: refuse it instead.

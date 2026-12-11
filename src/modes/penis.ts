@@ -553,6 +553,7 @@ export class PenisMode implements Mode {
       tone: this.app.state.tone,
       rise: { soft: s.sizes.flaccid, hard: s.sizes.erect },
       angle: pointing(s.firmness, s.angle),
+      depth: s.depth,
     });
 
     // The play control belongs to one view. It starts by itself unless motion is unwelcome.
