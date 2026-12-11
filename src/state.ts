@@ -238,6 +238,8 @@ export function load(): AppState {
       if (typeof p.customLabel === 'string') s.penis.customLabel = p.customLabel.slice(0, 24);
       if (STUDIES.some((st) => st.id === p.study)) s.penis.study = p.study!;
       if (VIEWS.some((v) => v.id === p.view)) s.penis.view = p.view!;
+      // The inside view only makes sense erect.
+      if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
       if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
       const sh = (p.shape ?? {}) as Partial<PairShape>;
       if (num(sh.curve)) s.penis.shape.curve = clamp(sh.curve, [-40, 40]);

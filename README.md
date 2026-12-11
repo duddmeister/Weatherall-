@@ -15,9 +15,12 @@ only thing stored is your own numbers in that browser's or app's local storage.
   one side larger than the other, set closer together or wider apart.
 - **Compare against** a study's average, a **custom size** (with buttons that jump it to the
   study's 5th, 25th, 75th, 95th or 99th percentile), or a set you saved earlier.
-- **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section, and
-  flaccid to erect, which plays one model changing between the two states. Breasts: side by side,
-  profile, face to face, overlay, from above.
+- **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section,
+  flaccid to erect, which plays one model changing between the two states, and an inside view (see
+  below). Breasts: side by side, profile, face to face, overlay, from above.
+- **Inside view.** A see-through drawing of the erect model inside a vagina of average depth, with
+  the entrance, the cervix and the deepest point marked, and a plain statement of how the length
+  compares. It is there because worry about length is common and the measured depths are reassuring.
 - **Real size.** Match a bank card to the screen once and the models can be shown at their true
   physical size.
 - **Objects for scale.** A battery, tennis ball, bank card, drinks can, phone or wine bottle can
@@ -120,6 +123,29 @@ Things worth knowing about the numbers:
   are left out.
 - The sliders run to 14 inches, far past anything in the studies, so the models can show any size.
 - Models of named real people are deliberately not included. The custom size takes any numbers.
+
+### Inside view
+
+Figures are in `src/data/vagina.ts`, from the published abstracts.
+
+| Source | Who and how | What it gives |
+| --- | --- | --- |
+| Luo et al. 2016, *Int Urogynecol J* | 80 women aged 28 to 70, MRI lying still | Front wall 6.3 ± 0.9 cm, back wall 9.8 ± 1.8 cm |
+| Barnhart et al. 2006, *Hum Reprod* | 28 women, 77 MRI scans | Entrance to cervix 6.3 cm; 2.6 to 3.3 cm across at rest |
+| Pendergrass et al. 1996, *Gynecol Obstet Invest* | 39 women, casts and rods | Depth 6.9 to 14.8 cm; 4.8 to 6.3 cm across when filled |
+| Schultz et al. 1999, *BMJ* | MRI during arousal and intercourse | The front wall lengthens and the uterus rises with arousal |
+| Hilliges et al. 1995, *Acta Anat* | Biopsies of the vaginal wall | More nerve fibres near the entrance than deeper in |
+
+- **The canal is drawn at its resting depth**: 9.8 cm to the deepest point (the back wall, which runs
+  on behind the cervix), with the cervix marked 6.3 cm in. Resting is the smallest it is, so the
+  comparison is the cautious one. A model longer than that is shown with the rest left outside.
+- **The shares ("covers the whole resting depth of about 83 in 100 women") assume a normal spread**
+  around Luo 2016's averages.
+- **It is a drawing, not a scan.** The canal is straight, fits round whatever is in it, and shows
+  its empty part as a narrow passage. The cervix is a dome on the front wall. Widths are not to any
+  study's scale: at rest the walls lie together.
+- The view is erect only: choosing it switches to the erect numbers, and leaving them leaves it.
+- No figure for depth when aroused is given, because the classic source for one could not be checked.
 
 ### Breast mode
 

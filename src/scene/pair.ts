@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Body, reach } from './body';
+import { Canal, shellMaterial } from './canal';
 import { SUB_DT, substep } from './chain';
 import type { Guides } from './guides';
 import { computeLayout, MOUNT, riseLayout, type Layout, type Rise, type Size, type ViewId } from './layouts';
@@ -37,6 +38,8 @@ export interface PairData {
 interface Rig {
   body: Body;
   sac: Sac;
+  /** The see-through sleeve it is shown inside, in the inside view. */
+  canal: Canal;
   /** The coloured disc it is mounted on, and the post that lifts it when it stands upright. */
   mount: THREE.Mesh;
   post: THREE.Mesh;
@@ -63,6 +66,8 @@ export class PairExhibit implements Exhibit {
   private readonly slices: [Slice, Slice];
   private readonly skins: THREE.MeshPhysicalMaterial[];
   private readonly sacSkin: THREE.MeshPhysicalMaterial;
+  /** What the canal of the inside view is drawn in: its wall, and a fainter second outline for the wall's thickness. */
+  private readonly sleeves: [THREE.ShaderMaterial, THREE.ShaderMaterial];
   /** The bar the models hang from when they hang. */
   private readonly rail: THREE.Mesh;
   private data: PairData | null = null;
@@ -78,17 +83,20 @@ export class PairExhibit implements Exhibit {
     this.skins = [kit.skin(0.52, 0.08, 0.7), kit.skin(0.38, 0.26, 0.16)];
     // Looser, more wrinkled skin.
     this.sacSkin = kit.skin(0.6, 0.03, 1.5);
+    this.sleeves = [shellMaterial(1, 2.2), shellMaterial(0.42, 1.5)];
     const rig = (): Rig => {
       const body = new Body(this.skins);
       const sac = new Sac(this.sacSkin);
+      const canal = new Canal(this.sleeves[0], this.sleeves[1]);
       const paint = new THREE.MeshStandardMaterial({ roughness: 0.5 });
       const mount = new THREE.Mesh(kit.disc, paint);
       const post = new THREE.Mesh(kit.disc, paint);
       mount.castShadow = post.castShadow = true;
-      this.root.add(body.mesh, sac.mesh, mount, post);
+      this.root.add(body.mesh, sac.mesh, mount, post, canal.group);
       return {
         body,
         sac,
+        canal,
         mount,
         post,
         base: new THREE.Vector3(),
@@ -144,7 +152,8 @@ export class PairExhibit implements Exhibit {
     }
   }
 
-  theme(colors: { you: string; ref: string }): void {
+  theme(colors: { you: string; ref: string; canal: string }): void {
+    for (const m of this.sleeves) m.uniforms.tint.value.set(colors.canal);
     (this.rigs[0].mount.material as THREE.MeshStandardMaterial).color.set(colors.you);
     (this.rigs[1].mount.material as THREE.MeshStandardMaterial).color.set(colors.ref);
   }
@@ -212,8 +221,21 @@ export class PairExhibit implements Exhibit {
       r.goalQuat.setFromRotationMatrix(basis);
       r.front = pose.front ?? null;
       const ghosted = layout.ghost && i === 1;
-      const on = !cut && !(rising && i === 1);
-      r.body.mesh.visible = r.sac.mesh.visible = on;
+      // Two of the views show the person's own model alone.
+      const on = !cut && !((rising || layout.inside) && i === 1);
+      r.body.mesh.visible = on;
+      // Inside the canal there is no room to show the scrotum hanging: it would sit in the wall.
+      r.sac.mesh.visible = on && !layout.inside;
+      r.canal.group.visible = on && !!layout.inside;
+      if (layout.inside && i === 0) {
+        r.canal.setShape(layout.inside.gap, {
+          reach: reach(s.ug, d.firmness),
+          shaft: s.ug / (2 * Math.PI),
+          inside: Math.min(s.ul, layout.inside.depth),
+          depth: layout.inside.depth,
+          cervix: layout.inside.cervix,
+        });
+      }
       r.body.mesh.material = ghosted ? this.kit.ghost : this.skins;
       r.sac.mesh.material = ghosted ? this.kit.ghost : this.sacSkin;
       r.body.mesh.castShadow = r.sac.mesh.castShadow = !ghosted;
@@ -273,9 +295,13 @@ export class PairExhibit implements Exhibit {
     const under = tmpUnder.set(1, 0, 0).applyQuaternion(r.quat);
     const radius = r.body.girth / (2 * Math.PI);
 
+    r.canal.group.position.copy(r.base);
+    r.canal.group.quaternion.copy(r.quat);
+
     // The user's own curve; the reference is straight. A soft one also droops, in the view that shows it change.
+    // Inside the canal both are drawn straight: it is the canal that takes the shape of what is in it.
     bend.set(0, 0, 0);
-    if (r === this.rigs[0]) {
+    if (r === this.rigs[0] && !this.layout?.inside) {
       const share = this.rise ? this.riseT : 1;
       bend.addScaledVector(under, -d.shape.curve * RAD * share);
       bend.addScaledVector(tmp.crossVectors(under, dir), d.shape.side * RAD * share);
@@ -376,7 +402,7 @@ export class PairExhibit implements Exhibit {
   }
 
   nudge(camera: THREE.Camera, strength: number): void {
-    if (!this.layout || this.layout.slices) return;
+    if (!this.layout || this.layout.slices || this.layout.inside) return;
     const right = tmp.set(1, 0, 0).applyQuaternion(camera.quaternion);
     this.rigs.forEach((r, i) => {
       const side = (i === 0 ? 1 : -1) * 38 * strength;
@@ -386,7 +412,8 @@ export class PairExhibit implements Exhibit {
   }
 
   pick(raycaster: THREE.Raycaster, camera: THREE.Camera): Drag | null {
-    if (!this.layout || this.layout.slices) return null;
+    // In the inside view a model cannot be pulled about: it would come through the wall around it.
+    if (!this.layout || this.layout.slices || this.layout.inside) return null;
     const rigs = this.rigs.filter((r) => r.body.mesh.visible);
     const hits = raycaster.intersectObjects(
       rigs.flatMap((r) => [r.body.mesh, r.sac.mesh]),

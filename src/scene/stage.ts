@@ -48,7 +48,7 @@ export interface Exhibit {
   viewKey: string;
   /** Set by the stage: call it when something changed and a frame is needed. */
   onChange: (() => void) | null;
-  theme(colors: { you: string; ref: string }): void;
+  theme(colors: { you: string; ref: string; canal: string }): void;
   /** Advance by `dt` seconds. Returns true while anything is still moving. */
   update(dt: number, still: boolean): boolean;
   frame(): Frame | null;
@@ -400,7 +400,7 @@ export class Stage {
     const ref = token('--ref', '#f47230');
     this.kit.ghost.uniforms.tint.value.set(ref);
     this.guides.setColor(token('--ink', '#121a20'));
-    this.exhibit?.theme({ you, ref });
+    this.exhibit?.theme({ you, ref, canal: token('--canal', '#bf4a74') });
   }
 
   private resize(): void {

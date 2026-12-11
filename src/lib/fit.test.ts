@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFit, condomFit, fitAdvice, sisterSizes } from './fit';
+import { checkFit, condomFit, fitAdvice, insideFit, sisterSizes } from './fit';
 
 describe('condom fit', () => {
   it('puts an average girth in the regular range that standard condoms are made in', () => {
@@ -49,5 +49,40 @@ describe('fit check', () => {
   it('treats a sister size as the right cup on the wrong band', () => {
     expect(checkFit(measured, { band: 36, cup: 3 })).toEqual({ band: 'loose', cups: 'right' });
     expect(checkFit(measured, { band: 32, cup: 5 })).toEqual({ band: 'tight', cups: 'right' });
+  });
+});
+
+describe('inside view', () => {
+  it('finds the average erect penis longer than the average vagina is deep at rest', () => {
+    const f = insideFit(13.12);
+    expect(f.spare).toBeCloseTo(3.32, 2);
+    expect(f.short).toBe(0);
+    expect(f.coversDepth).toBeGreaterThan(95);
+    expect(f.coversCervix).toBeGreaterThan(99.9);
+  });
+
+  it('sits at the middle when the length equals an average', () => {
+    expect(insideFit(9.8).coversDepth).toBeCloseTo(50, 6);
+    expect(insideFit(9.8).spare).toBe(0);
+    expect(insideFit(9.8).short).toBe(0);
+    expect(insideFit(6.3).coversCervix).toBeCloseTo(50, 6);
+  });
+
+  it('says how far short a shorter one stops, and still reaches the cervix for most', () => {
+    const f = insideFit(8);
+    expect(f.short).toBeCloseTo(1.8, 6);
+    expect(f.spare).toBe(0);
+    expect(f.coversDepth).toBeGreaterThan(10);
+    expect(f.coversDepth).toBeLessThan(25);
+    expect(f.coversCervix).toBeGreaterThan(95);
+  });
+
+  it('never goes down as the length goes up', () => {
+    let last = -1;
+    for (let l = 3; l <= 30; l += 0.5) {
+      const p = insideFit(l).coversDepth;
+      expect(p).toBeGreaterThanOrEqual(last);
+      last = p;
+    }
   });
 });
