@@ -1,5 +1,16 @@
 import * as THREE from 'three';
-import { angles, OUT_X, OUT_Z, ringAt, solveShape, tapePath, type BustSize, type Shape } from './torso-shape';
+import {
+  angles,
+  fullest,
+  OUT_X,
+  OUT_Z,
+  ringAt,
+  sectionAt,
+  solveShape,
+  tapePath,
+  type BustSize,
+  type Shape,
+} from './torso-shape';
 
 const COLS = 200;
 const SEAM = COLS + 1;
@@ -153,7 +164,8 @@ export class Torso {
           }
         }
         R[k * 3] = x;
-        R[k * 3 + 1] = y;
+        // Each breast hangs a little under its own weight, most at its peak.
+        R[k * 3 + 1] = y - s.sag * (l + r);
         R[k * 3 + 2] = z;
         // The whole breast follows a push, the peak most of all.
         this.wl[k] = l > 0 ? Math.pow(l, 0.7) : 0;
@@ -176,10 +188,11 @@ export class Torso {
       under.setXYZ(i, foldRing.xz[c * 2] * lift, s.fold, foldRing.xz[c * 2 + 1] * lift);
     }
     under.needsUpdate = true;
-    const path = tapePath(ringAt(s, s.apex, PHIS).xz);
+    const level = fullest(s);
+    const path = tapePath(sectionAt(s, level, PHIS));
     const bust = this.bustLoop.geometry.attributes.position as THREE.BufferAttribute;
     const count = Math.min(SEAM, path.length / 2);
-    for (let i = 0; i < count; i++) bust.setXYZ(i, path[i * 2] * lift, s.apex, path[i * 2 + 1] * lift);
+    for (let i = 0; i < count; i++) bust.setXYZ(i, path[i * 2] * lift, level, path[i * 2 + 1] * lift);
     bust.needsUpdate = true;
     this.bustLoop.geometry.setDrawRange(0, count);
 

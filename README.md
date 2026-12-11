@@ -9,9 +9,10 @@ only thing stored is your own numbers in that browser's or app's local storage.
 
 ## What it does
 
-- **Two modes**, switched at the top. Penis: length and girth, erect, flaccid or stretched.
-  Breasts: under-bust and bust, or pick a bra size and it fills them in.
-- **Compare against** a study's average or a **custom size** you enter.
+- **Two modes**, switched at the top. Penis: length and girth, erect, flaccid or stretched,
+  circumcised or not. Breasts: under-bust and bust, or pick a bra size and it fills them in.
+- **Compare against** a study's average or a **custom size** you enter, with buttons that jump the
+  custom size to the study's 5th, 25th, 75th, 95th or 99th percentile.
 - **Comparison views.** Penis: side by side, stacked, tip to tip, overlay, cross-section.
   Breasts: side by side, profile, face to face, overlay, from above.
 - **Differences**, absolute and as a percentage, including volume.
@@ -88,6 +89,8 @@ Things worth knowing about the numbers:
 - **Volume** treats each as a cylinder: length × girth² ÷ 4π.
 - Per-country "league tables" found online are mostly self-reported or of unclear origin, so they
   are left out.
+- The sliders run to 14 inches, far past anything in the studies, so the models can show any size.
+- Models of named real people are deliberately not included. The custom size takes any numbers.
 
 ### Breast mode
 
@@ -109,7 +112,8 @@ Figures are in `src/data/bust.ts`.
 - **Volume is the model's estimate, not a measurement.** The chest model is built so that a tape
   around it gives back exactly the two numbers entered (the tape bridges the gap between the breasts,
   as a real one does); the volume is what that shape holds. Its proportions are tuned so each cup at
-  a 75 band lands in the range usually quoted for it, about 240 mL at A to about 700 mL at E.
+  a 75 band lands in the range usually quoted for it, about 240 mL at A to about 700 mL at E
+  (the model gives roughly 255, 425 and 625 mL at A, C and E).
   For scale, 385 Turkish students averaged 407 mL a breast (Avşar 2010), and across 356 Australian
   women volumes ran from 48 to 3,100 mL (Coltman 2017).
 
@@ -117,11 +121,13 @@ Figures are in `src/data/bust.ts`.
 
 - `src/scene/stage.ts` is the 3D view: lights, the camera, touch, and whichever exhibit is on show.
 - `src/scene/pair.ts` is the penis exhibit. `body.ts` builds each model as a surface of revolution
-  with the asymmetries that make it read as anatomy; axial length and mid-shaft circumference are
-  exact. `chain.ts` is its physics, a chain of points solved with position-based dynamics.
+  with the asymmetries that make it read as anatomy, including the foreskin when uncircumcised;
+  axial length and mid-shaft circumference are exact. `chain.ts` is its physics, a chain of points
+  solved with position-based dynamics. `sac.ts` is the scrotum, which hangs and swings as a pendulum.
 - `src/scene/bust.ts` is the breast exhibit. `torso-shape.ts` holds the geometry and the solver that
-  fits the shape to the two tape measurements; `torso.ts` turns it into a mesh. Each breast moves on
-  a damped spring whose pace depends on its size.
+  fits the shape to the two tape measurements, including how far each breast hangs under its own
+  weight; `torso.ts` turns it into a mesh. Each breast moves on a damped spring whose pace depends
+  on its size.
 - `src/modes/` has the panel for each mode; `src/ui/kit.ts` the pieces they share.
 - `src/lib/stats.ts` has the normal CDF, percentiles and volume.
 

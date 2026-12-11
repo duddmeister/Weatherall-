@@ -139,6 +139,28 @@ export class TapeField {
   }
 }
 
+/** Points on a study's bell curve, as z-scores, offered as quick custom sizes. */
+const PRESETS: [string, number][] = [
+  ['5th', -1.6449],
+  ['25th', -0.6745],
+  ['75th', 0.6745],
+  ['95th', 1.6449],
+  ['99th', 2.3263],
+];
+
+/** A row of buttons that set the custom size to a percentile of the chosen study. */
+export function presetRow(onPick: (z: number) => void): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'presets';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', 'Set the custom size to a percentile of the study');
+  el.innerHTML =
+    '<span>Jump to a percentile</span>' +
+    PRESETS.map(([label, z]) => `<button type="button" data-v="${z}">${label}</button>`).join('');
+  pick(el, (v) => onPick(Number(v)));
+  return el;
+}
+
 export interface DiffRow {
   name: string;
   mine: number;
