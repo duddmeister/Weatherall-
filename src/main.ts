@@ -10,6 +10,7 @@ import { VIEWS } from './scene/layouts';
 import { Stage } from './scene/stage';
 import { clamp, clear, defaults, LIMITS, load, save, TONES, type AppState } from './state';
 import { renderDistribution } from './ui/chart';
+import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -84,6 +85,55 @@ el.reset.addEventListener('click', () => {
   clear();
   state = defaults();
   render();
+
+// ── The Android app keeps itself up to date ─────────────────────────────────
+
+if (isApp()) {
+  const bar = $('update');
+  const text = $('update-text');
+  const action = $<HTMLButtonElement>('update-action');
+  const build = $('app-build');
+  $('privacy-web').hidden = true;
+  $('privacy-app').hidden = false;
+  $('app-line').hidden = false;
+
+  const show = (message: string, label?: string, run?: () => void) => {
+    bar.hidden = false;
+    text.textContent = message;
+    action.hidden = !label;
+    action.textContent = label ?? '';
+    action.onclick = run ?? null;
+  };
+  const report = (s: UpdateState) => {
+    build.textContent = `Build ${BUILD}.`;
+    if (s.kind === 'ready') {
+      show(`Build ${s.build} is downloaded and will be used next time you open the app.`, 'Use it now', s.restart);
+    } else if (s.kind === 'apk') {
+      show(`Build ${s.build} needs a new install. If it will not install over this one, uninstall first.`, 'Get the APK', () =>
+        window.open(s.url, '_blank'),
+      );
+    } else if (s.kind === 'downloading') {
+      build.textContent = `Build ${BUILD}. Downloading build ${s.build}…`;
+    } else if (s.kind === 'checking') {
+      build.textContent = `Build ${BUILD}. Checking…`;
+    } else if (s.kind === 'current') {
+      build.textContent = `Build ${BUILD}. Up to date.`;
+    } else {
+      build.textContent = `Build ${BUILD}. Could not check for updates (${s.reason}).`;
+    }
+  };
+
+  let lastCheck = 0;
+  const check = () => {
+    lastCheck = Date.now();
+    void checkForUpdate(report);
+  };
+  $('app-check').addEventListener('click', check);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastCheck > 3 * 3600 * 1000) check();
+  });
+  check();
+}
 });
 
 // The sliders count in millimetres, so one step is 0.1 cm whichever unit is shown.

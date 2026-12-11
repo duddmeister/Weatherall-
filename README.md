@@ -29,6 +29,36 @@ npm test         # unit tests for the maths and the reference data
 npm run build    # static site in dist/, relative paths, host it anywhere
 ```
 
+## Android app
+
+The same web app wrapped with Capacitor (`android/`). You install the APK once; after that the app
+updates itself.
+
+- **Getting it:** every push to `main` runs `.github/workflows/android.yml`, which builds the APK and
+  attaches it to a GitHub release. Download the `.apk` from the newest release and open it on the
+  phone (Android asks once to allow installs from your browser).
+- **Updates:** the same release carries the web bundle as a zip. When the app opens it asks GitHub
+  for the newest release, downloads the bundle if it is newer than the one running, and switches to
+  it the next time the app is opened or brought back from the background. `src/update.ts` has the
+  logic; the download and swap are done by `@capgo/capacitor-updater` in manual mode, with its own
+  update service and statistics switched off.
+- **Versions** are `<shell>.<build>.0`. `<build>` is the commit count, so it only goes up.
+  `<shell>` is `android/shell-version`: raise it by hand when the native project changes (a new
+  plugin, a Capacitor upgrade, a manifest change). Installed copies then say a new APK is needed
+  instead of taking a web bundle that their shell cannot run.
+- **Signing:** builds are signed with `android/app/debug.keystore`, a debug key kept in the repo so
+  that a new APK installs over the old one. It is public by design. That is fine for sideloading
+  your own app; use a private key before publishing to a store.
+- **Privacy:** cloud backup of app data is off, and the only network request the app makes is the
+  update check.
+
+Building locally needs Node 24, JDK 21 and the Android SDK:
+
+```sh
+npm run android:sync
+cd android && ./gradlew assembleRelease
+```
+
 ## Reference data
 
 All figures are in `src/data/studies.ts`, in centimetres, taken from the published abstracts.

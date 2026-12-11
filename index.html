@@ -40,6 +40,10 @@
       </section>
 
       <main class="panel">
+        <div class="update" id="update" role="status" hidden>
+          <span id="update-text"></span>
+          <button type="button" id="update-action" hidden></button>
+        </div>
         <section class="card" aria-labelledby="h-measure">
           <div class="card-head">
             <h2 id="h-measure">Your measurements</h2>
@@ -134,8 +138,13 @@
 
         <footer class="foot">
           <p>
-            <b>Private by design.</b> Everything is worked out on this device. Your numbers are kept only in
-            this browser's storage, and the page makes no network requests after it loads.
+            <b>Private by design.</b> Everything is worked out on this device and your numbers are kept
+            only on it.
+            <span id="privacy-web">The page makes no network requests after it loads.</span>
+            <span id="privacy-app" hidden>
+              The one thing the app fetches is its own updates, from GitHub, and that request carries
+              nothing about you.
+            </span>
           </p>
           <p>
             Every source measured adult men. Percentiles assume a bell-shaped spread around each study's
@@ -143,6 +152,10 @@
             size is causing you distress or pain, a GP or urologist is the right person to ask.
           </p>
           <button type="button" class="link" id="reset">Clear my numbers</button>
+          <p class="app-line" id="app-line" hidden>
+            <span id="app-build"></span>
+            <button type="button" class="link" id="app-check">Check for updates</button>
+          </p>
         </footer>
       </main>
     </div>
