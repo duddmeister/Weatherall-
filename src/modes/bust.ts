@@ -30,6 +30,8 @@ import {
   studyMeta,
   TapeField,
 } from '../ui/kit';
+import { ART } from '../ui/art';
+import { openGuide, type GuideStep } from '../ui/guide';
 import type { App, Mode, Source } from './mode';
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
@@ -115,6 +117,9 @@ export class BustMode implements Mode {
           <div class="slides" data-slides></div>
           <p class="fine">These change your model only. What you compare against stays even.</p>
         </details>
+        <div class="row-btns">
+          <button type="button" class="btn btn-quiet" data-guide>Measure step by step</button>
+        </div>
         <details class="more">
           <summary>How to measure so the comparison is fair</summary>
           <ul>
@@ -282,6 +287,7 @@ export class BustMode implements Mode {
     };
     this.q('[data-slides]').append(this.slides.skew.el, this.slides.spread.el);
     this.q('[data-if-slide]').append(this.slides.whatIf.el);
+    this.q('[data-guide]').addEventListener('click', () => openGuide(this.guide(), this.app.state.unit));
     this.q('[data-if-show]').addEventListener('click', () =>
       this.app.update((s) => {
         const by = s.bust.whatIf;
@@ -476,6 +482,44 @@ export class BustMode implements Mode {
       tone: this.app.state.tone,
       guides: this.app.state.guides,
     });
+  }
+
+  /** The steps for taking the two tape measurements, each writing its number as it goes. */
+  private guide(): GuideStep[] {
+    const field = (key: keyof BustSize, label: string) => ({
+      label,
+      get: () => this.app.state.bust.size[key],
+      set: (cm: number) =>
+        this.app.update((s) => {
+          s.bust.size = settle({ ...s.bust.size, [key]: cm }, key);
+          s.bust.edited = true;
+        }),
+      limits: BUST_LIMITS[key],
+    });
+    return [
+      {
+        title: 'Before you start',
+        art: ART.bust('both'),
+        text: 'Stand straight in front of a mirror, without a bra or in an unpadded one. Use a soft tape and keep it level all the way round: the mirror shows whether it dips at the back.',
+      },
+      {
+        title: 'Under-bust',
+        art: ART.bust('under'),
+        text: 'Around the ribcage, directly under the breasts. Breathe out and pull the tape snug: it should not slide, and a finger should still just fit under it.',
+        field: field('under', 'Under-bust'),
+      },
+      {
+        title: 'Bust',
+        art: ART.bust('bust'),
+        text: 'Around the fullest part, usually at the nipples. Keep the tape level and only just touching. Do not pull it tight: that squashes the very thing you are measuring.',
+        field: field('bust', 'Bust'),
+      },
+      {
+        title: 'Do it again another day',
+        art: ART.bust('both'),
+        text: 'Breasts change through the month and with weight. Measure on two or three different days and use the average.',
+      },
+    ];
   }
 
   /** The measurements the person would have with the chosen volume added to, or taken from, each breast. */

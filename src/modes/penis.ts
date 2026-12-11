@@ -31,7 +31,10 @@ import {
   studyMeta,
   TapeField,
 } from '../ui/kit';
+import { ART } from '../ui/art';
 import { renderWidths } from '../ui/chart';
+import { openGuide, type GuideStep } from '../ui/guide';
+import { openPhotoMeasure } from '../ui/photo';
 import type { App, Mode, Source } from './mode';
 
 /** Seconds for each part of the flaccid-to-erect loop. */
@@ -192,6 +195,10 @@ export class PenisMode implements Mode {
           <div class="slides" data-slides></div>
           <p class="fine">These change your model only. What you compare against stays straight and even.</p>
         </details>
+        <div class="row-btns">
+          <button type="button" class="btn btn-quiet" data-guide>Measure step by step</button>
+          <button type="button" class="btn btn-quiet" data-photo>Measure from a photo</button>
+        </div>
         <details class="more">
           <summary>How to measure so the comparison is fair</summary>
           <ul>
@@ -353,6 +360,18 @@ export class PenisMode implements Mode {
     this.q('[data-slides]').append(this.slides.curve.el, this.slides.side.el, this.slides.taper.el);
     this.q('[data-own-slide]').append(this.slides.angle.el);
     this.q('[data-own-show]').addEventListener('click', () => this.setView('own'));
+    this.q('[data-guide]').addEventListener('click', () => openGuide(this.guide(), this.app.state.unit));
+    this.q('[data-photo]').addEventListener('click', () =>
+      openPhotoMeasure(this.app.state.unit, (r) =>
+        this.app.update((s) => {
+          const f = s.penis.firmness;
+          const next = { ...s.penis.sizes[f], length: clamp(r.length, LIMITS[f].length) };
+          if (r.girth !== undefined) next.girth = clamp(r.girth, LIMITS[f].girth);
+          s.penis.sizes[f] = next;
+          s.penis.edited = true;
+        }),
+      ),
+    );
     this.q('[data-watch]').addEventListener('click', () => this.setView('rise'));
     this.q('[data-in-show]').addEventListener('click', () => this.setView('inside'));
     this.q('[data-custom]').append(
@@ -530,6 +549,55 @@ export class PenisMode implements Mode {
   }
 
   private wasRising = false;
+
+  /** The steps for measuring in the state that is on screen, each writing its number as it goes. */
+  private guide(): GuideStep[] {
+    const f = this.s.firmness;
+    const field = (key: keyof Measurement, label: string) => ({
+      label,
+      get: () => this.app.state.penis.sizes[f][key],
+      set: (cm: number) =>
+        this.app.update((s) => {
+          s.penis.sizes[f] = { ...s.penis.sizes[f], [key]: cm };
+          s.penis.edited = true;
+        }),
+      limits: LIMITS[f][key],
+    });
+    const when = {
+      erect: 'Measure fully erect: a partial erection gives a smaller number than the studies you are comparing with.',
+      flaccid: 'Measure soft, straight after undressing in a warm room. Cold, exercise and nerves all shorten it for a while.',
+      stretched: 'Measure soft, drawn out to its full length. It follows erect length closely, which is why clinics use it.',
+    }[f];
+    return [
+      {
+        title: 'Before you start',
+        art: ART.tools,
+        text: `Stand up. Use a firm ruler for length and a soft tape, or a strip of paper you then lay on the ruler, for girth. ${when}`,
+      },
+      {
+        title: f === 'stretched' ? 'Stretched length' : 'Length',
+        art: f === 'stretched' ? ART.stretch : ART.length,
+        text:
+          (f === 'stretched' ? 'Hold it by the head and draw it out level, gently, as far as it goes without pain. ' : '') +
+          'Lay the ruler along the top. Press its end in against the pubic bone until it stops, and read where the tip ends. ' +
+          'Pressing in matters: the clinic studies did it, and it leaves out the pad of fat there, which differs from man to man.',
+        field: field('length', 'Length'),
+      },
+      {
+        title: 'Girth',
+        art: ART.girth,
+        text:
+          (f === 'stretched' ? 'Let go first: girth is taken soft, not stretched. ' : '') +
+          'Wrap the tape once around the middle of the shaft, snug but not tight, and read where it meets itself.',
+        field: field('girth', 'Girth'),
+      },
+      {
+        title: 'Do it again another day',
+        art: ART.tools,
+        text: 'Size changes with temperature, time of day and how aroused you are. Measure on two or three different days and use the average.',
+      },
+    ];
+  }
 
   /** The person's erect length against the resting depth of the vagina, whichever state is on screen. */
   private renderInside(): void {

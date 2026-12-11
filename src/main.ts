@@ -10,7 +10,7 @@ import { PROPS } from './scene/props';
 import { Stage } from './scene/stage';
 import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
-import { askFingerprint, canShare, fingerprintAvailable, sharePicture } from './native';
+import { askFingerprint, canShare, fingerprintAvailable, purgeCaptures, sharePicture } from './native';
 import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -238,6 +238,9 @@ async function tryFingerprint(): Promise<void> {
   if (await askFingerprint()) unlock();
 }
 lock.finger.addEventListener('click', () => void tryFingerprint());
+// Nothing here keeps photographs: clear away any that a camera left with the app last time.
+void purgeCaptures();
+
 void fingerprintAvailable().then((yes) => {
   lock.finger.hidden = !yes;
   if (yes) void tryFingerprint();
