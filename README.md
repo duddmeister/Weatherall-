@@ -43,6 +43,9 @@ only thing stored is your own numbers in that browser's or app's local storage.
   as natural breast, which is not how an implant sits, and it says so.
 - **Saved sets and history.** Keep named sets of measurements; the same name on different days
   draws as a line over time.
+- **Share and back up, with no server.** A saved set can be shown as a QR code and a line of text,
+  and read by the app on another phone (scan it, or paste it). A backup code holds the whole app,
+  except the PIN, for moving to a new phone.
 - **Privacy.** A PIN (and fingerprint, in the Android app) that opens the app and locks it again
   when you leave it, and a switch that blurs every figure on screen.
 - **Save a picture** of the comparison to keep or send.
@@ -81,9 +84,11 @@ updates itself.
   `<shell>` is `android/shell-version`: raise it by hand when the native project changes (a new
   plugin, a Capacitor upgrade, a manifest change). Installed copies then say a new APK is needed
   instead of taking a web bundle that their shell cannot run.
-- **Signing:** builds are signed with `android/app/debug.keystore`, a debug key kept in the repo so
-  that a new APK installs over the old one. It is public by design. That is fine for sideloading
-  your own app; use a private key before publishing to a store.
+- **Signing:** by default builds are signed with `android/app/debug.keystore`, a debug key kept
+  in the repo so that a new APK installs over the old one. It is public by design, which means
+  anyone could build an APK that Android would accept as an update to this app. That is a small
+  risk for an app you sideload yourself, and it is removed by using a private key: see
+  [Signing with your own key](#signing-with-your-own-key).
 - **Privacy:** cloud backup of app data is off, and the only network request the app makes is the
   update check.
 - **Photos:** measuring from a photo reads the picture into memory and drops it when the sheet
@@ -102,6 +107,37 @@ Building locally needs Node 24, JDK 21 and the Android SDK:
 npm run android:sync
 cd android && ./gradlew assembleRelease
 ```
+
+### Signing with your own key
+
+The workflow signs with a private key when these four repository secrets exist
+(Settings → Secrets and variables → Actions → New repository secret):
+
+| Secret | What goes in it |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore's password |
+| `ANDROID_KEY_ALIAS` | The key's alias (`calibre` below) |
+| `ANDROID_KEY_PASSWORD` | The key's password (leave it out if it is the same as the keystore's) |
+
+To make the key, on any computer with Java:
+
+```sh
+keytool -genkeypair -v -keystore calibre.keystore -alias calibre \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 calibre.keystore   # macOS: base64 -i calibre.keystore
+```
+
+Paste the output of the second command into `ANDROID_KEYSTORE_BASE64`. Keep `calibre.keystore` and
+its password somewhere safe and out of the repository: if they are lost, no later build can update
+the app on a phone.
+
+Two things to know before switching:
+
+- **The app has to be reinstalled once.** Android will not install an APK over one signed with a
+  different key. Uninstalling removes the app's data, so first make a backup code (Privacy →
+  Backup code), then uninstall, install the new APK, and restore from the code.
+- Each release's notes say which key signed it.
 
 ## Reference data
 
@@ -231,5 +267,8 @@ Figures are in `src/data/bust.ts`.
 - The PIN is kept only as a salted hash and guards the screen, not the storage. Saved sets live in
   the same local storage as everything else.
 - `src/lib/stats.ts` has the normal CDF, percentiles and volume.
+- `src/lib/code.ts` is the share and backup code format, `src/lib/photo.ts` the scale-from-a-card
+  maths, and `src/lib/sight.ts` the view from the owner's eyes. `src/ui/codes.ts`, `guide.ts` and
+  `photo.ts` are the sheets that use them.
 
 This is for information, not diagnosis.

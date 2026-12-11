@@ -11,6 +11,7 @@ import { Stage } from './scene/stage';
 import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
 import { askFingerprint, canShare, fingerprintAvailable, purgeCaptures, sharePicture } from './native';
+import { backupAll, openCodeIn } from './ui/codes';
 import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,6 +57,14 @@ const app: App = {
     change(app.state);
     save(app.state);
     render();
+  },
+  restore(state) {
+    // The PIN belongs to this phone, and so does the size of its screen.
+    const keep = { lock: app.state.lock, pxPerCm: app.state.pxPerCm ?? state.pxPerCm, trueSize: false };
+    app.state = state;
+    // Start the cards afresh, so nothing of the old state lingers in them.
+    mounted = null;
+    app.update((s) => Object.assign(s, keep));
   },
 };
 
@@ -238,6 +247,16 @@ async function tryFingerprint(): Promise<void> {
   if (await askFingerprint()) unlock();
 }
 lock.finger.addEventListener('click', () => void tryFingerprint());
+// ── Moving to another phone ─────────────────────────────────────────────────
+
+$('backup-make').addEventListener('click', () => backupAll(app.state));
+$('backup-restore').addEventListener('click', () =>
+  openCodeIn({
+    onSet: (saved) => app.update((s) => s.saved.push(saved)),
+    onAll: (state) => app.restore(state),
+  }),
+);
+
 // Nothing here keeps photographs: clear away any that a camera left with the app last time.
 void purgeCaptures();
 

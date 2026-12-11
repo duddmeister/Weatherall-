@@ -35,6 +35,7 @@ import { ART } from '../ui/art';
 import { renderWidths } from '../ui/chart';
 import { openGuide, type GuideStep } from '../ui/guide';
 import { openPhotoMeasure } from '../ui/photo';
+import { openCodeIn, shareSaved } from '../ui/codes';
 import type { App, Mode, Source } from './mode';
 
 /** Seconds for each part of the flaccid-to-erect loop. */
@@ -304,6 +305,15 @@ export class PenisMode implements Mode {
           s.penis.compare = 'custom';
         }),
       onDelete: (id) => this.app.update((s) => (s.saved = s.saved.filter((x) => x.id !== id))),
+      onShare: (id) => {
+        const e = this.app.state.saved.find((x) => x.id === id);
+        if (e) shareSaved(e);
+      },
+      onImport: () =>
+        openCodeIn({
+          onSet: (saved) => this.app.update((s) => s.saved.push(saved)),
+          onAll: (state) => this.app.restore(state),
+        }),
     });
     panel.append(this.saved.el);
 

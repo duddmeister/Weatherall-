@@ -1012,6 +1012,34 @@ a.btn {
   padding: 7px 10px;
 }
 
+/* Codes: a line of text and a square to scan */
+
+.code {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 12px/1.45 var(--font-mono);
+  word-break: break-all;
+  resize: none;
+}
+
+.qr {
+  width: min(100%, 260px);
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* Measuring guides: a drawing, a step, a number */
 
 .art {

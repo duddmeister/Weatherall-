@@ -62,8 +62,29 @@ jobs:
       - name: Copy it into the Android project
         run: npx cap sync android
 
+      # Signing. With the four secrets set, the APK is signed with the project's own private key.
+      # Without them (and for pull requests from forks, which never see secrets) it falls back to
+      # the public debug key in the repository.
+      - name: Use the private signing key, if one is set
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "path=$RUNNER_TEMP/release.keystore" >> "$GITHUB_OUTPUT"
+            echo "signed=Signed with the project's private key." >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=Signed with the public debug key kept in the repository." >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build the APK
         working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_calibreKeystore: ${{ steps.key.outputs.path }}
+          ORG_GRADLE_PROJECT_calibreKeystorePassword: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_calibreKeyAlias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_calibreKeyPassword: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: >
           ./gradlew assembleRelease --no-daemon
           -PappVersionCode=${{ steps.v.outputs.build }}
@@ -89,13 +110,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
+          SIGNED: ${{ steps.key.outputs.signed }}
         run: |
           # The app will not accept a web bundle without its checksum. GitHub publishes one for
           # every release file; writing it into the notes as well gives the app a second place to read it.
           sha=$(sha256sum "out/calibre-web-$VERSION.zip" | cut -d' ' -f1)
           printf '%s\n\n%s\n\n%s\n' \
             "Install the APK once. After that the app fetches the web bundle from the newest release by itself." \
-            "Built from $(git log -1 --pretty='%h %s')." \
+            "Built from $(git log -1 --pretty='%h %s'). $SIGNED" \
             "web-sha256: $sha" > notes.md
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" out/* --clobber

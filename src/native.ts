@@ -92,3 +92,15 @@ export async function purgeCaptures(): Promise<number> {
     return 0;
   }
 }
+
+/** Hand a line of text to the phone's share sheet. Resolves false if that could not be done. */
+export async function shareText(text: string): Promise<boolean> {
+  if (!inApp()) return false;
+  try {
+    const { Share } = await import('@capacitor/share');
+    await Share.share({ title: 'Calibre', text });
+    return true;
+  } catch {
+    return false;
+  }
+}

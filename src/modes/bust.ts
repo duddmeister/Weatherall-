@@ -32,6 +32,7 @@ import {
 } from '../ui/kit';
 import { ART } from '../ui/art';
 import { openGuide, type GuideStep } from '../ui/guide';
+import { openCodeIn, shareSaved } from '../ui/codes';
 import type { App, Mode, Source } from './mode';
 
 /** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
@@ -216,6 +217,15 @@ export class BustMode implements Mode {
           s.bust.compare = 'custom';
         }),
       onDelete: (id) => this.app.update((s) => (s.saved = s.saved.filter((x) => x.id !== id))),
+      onShare: (id) => {
+        const e = this.app.state.saved.find((x) => x.id === id);
+        if (e) shareSaved(e);
+      },
+      onImport: () =>
+        openCodeIn({
+          onSet: (saved) => this.app.update((s) => s.saved.push(saved)),
+          onAll: (state) => this.app.restore(state),
+        }),
     });
     panel.append(this.saved.el);
 
