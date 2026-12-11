@@ -44,7 +44,9 @@ updates itself.
   for the newest release, downloads the bundle if it is newer than the one running, and switches to
   it the next time the app is opened or brought back from the background. `src/update.ts` has the
   logic; the download and swap are done by `@capgo/capacitor-updater` in manual mode, with its own
-  update service and statistics switched off.
+  update service and statistics switched off. The plugin refuses a download that comes without the
+  file's SHA-256, so the app reads it from the release (GitHub publishes one per file, and the
+  workflow also writes it into the release notes).
 - **Versions** are `<shell>.<build>.0`. `<build>` is the commit count, so it only goes up.
   `<shell>` is `android/shell-version`: raise it by hand when the native project changes (a new
   plugin, a Capacitor upgrade, a manifest change). Installed copies then say a new APK is needed
