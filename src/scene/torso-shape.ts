@@ -92,6 +92,8 @@ const SIDE = 1.6;
 /** How much flatter in front than a ball the cap of a small breast is, and how much of that a full one loses. */
 const FLAT = 1.7;
 const FLAT_LOST = 0.6;
+/** How wide, in cm, the turn is where a breast meets the chest. */
+const CREASE = 0.55;
 /** How far apart, in cm, the rows are that a level cut through the model is found from. */
 const CUT_ROWS = 1;
 
@@ -334,15 +336,24 @@ function meridian(m: Mound, ux: number, uy: number, reach: number, tau: number):
   if (alpha < 1e-3) {
     MER[0] = tau;
     MER[1] = slope + (1 - tau * tau - slope) * w;
-    return;
+  } else {
+    const sin = Math.sin(alpha);
+    const cos = Math.cos(alpha);
+    const at = alpha * tau;
+    const rho = Math.sin(at) / sin;
+    const eta = (Math.cos(at) - cos) / (1 - cos);
+    MER[0] = tau + (rho - tau) * w;
+    MER[1] = slope + (eta - slope) * w;
   }
-  const sin = Math.sin(alpha);
-  const cos = Math.cos(alpha);
-  const at = alpha * tau;
-  const rho = Math.sin(at) / sin;
-  const eta = (Math.cos(at) - cos) / (1 - cos);
-  MER[0] = tau + (rho - tau) * w;
-  MER[1] = slope + (eta - slope) * w;
+  // Where it meets the chest, skin turns through a tight curve and not a knife edge: over the
+  // last half centimetre or so the breast eases down onto the chest.
+  const edge = Math.min(0.15, CREASE / reach);
+  if (tau > 1 - edge) {
+    const e = (tau - (1 - edge)) / edge;
+    const ease = 1 - e * e;
+    MER[0] = tau + (MER[0] - tau) * ease;
+    MER[1] *= ease;
+  }
 }
 
 /** Low relief on the torso itself, in cm out from the surface: grooves and the collarbones. */

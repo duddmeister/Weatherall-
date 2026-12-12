@@ -204,7 +204,8 @@ export class BustExhibit implements Exhibit {
         this.layout = {
           ...common,
           box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: H + 1 },
-          focus: [-x, H / 2],
+          // At real size, start on a breast: the whole model is far wider than a phone.
+          focus: [-x + a.peaks[0].x, PLINTH + a.peaks[0].y],
           azimuth: 0.12,
           polar: 1.45,
         };
@@ -241,7 +242,7 @@ export class BustExhibit implements Exhibit {
       this.layout = {
         ...common,
         box: { cx: 0, cy: H / 2, w: total + 2, h: H + 1 },
-        focus: [c0, H / 2],
+        focus: [c0 + a.peaks[0].z, PLINTH + a.peaks[0].y],
         azimuth: 0.1,
         polar: 1.47,
       };

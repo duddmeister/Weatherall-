@@ -11,8 +11,9 @@ only thing stored is your own numbers in that browser's or app's local storage.
 
 - **Two modes**, switched at the top. Penis: length and girth, erect, flaccid or stretched,
   circumcised or not. Breasts: under-bust and bust, or pick a bra size and it fills them in.
-- **Your own shape.** Penis: curve up, down or sideways, thicker at the base or the tip. Breasts:
-  one side larger than the other, set closer together or wider apart.
+- **Your own shape.** Penis: curve up, down or sideways, thicker at the base or the tip, and,
+  when uncircumcised, how far the foreskin is drawn back. Breasts: one side larger than the
+  other, set closer together or wider apart.
 - **Compare against** a study's average, a **custom size** (with buttons that jump it to the
   study's 5th, 25th, 75th, 95th or 99th percentile), or a set you saved earlier.
 - **Measuring, step by step.** A short guide for each mode, with a drawing for every step, that
@@ -217,7 +218,16 @@ Things worth knowing about the numbers:
   each one (Mostafaei's is worked out from its standard errors) and marks the percentiles as
   estimates. Two oddities are stated on screen: Mostafaei's summary and results disagree for the
   Americas (the results are used), and its South-East Asia figures match Promodu 2007 to the decimal.
+- **Girth is the distance round the shaft** (a tape measure), never the width across. Where the
+  app shows a width, in the inside view and when measuring from a photo, it is girth ÷ π.
 - **Girth is not measured stretched**, so the flaccid girth is used for that state.
+- **Length is to the tip of the head, not the foreskin.** An uncircumcised model's foreskin
+  covers the head and ends in a gathered tip that reaches a little past it, longer when soft
+  than when erect. That tip lies beyond the measured length, as it does on a ruler, and the
+  scales and labels stop at the head. The Foreskin slider draws it back as far as behind the
+  head; it covers the head unless moved. The inside view always shows it drawn back, which is
+  what happens. How long the tip is, and the veins, creases and other detail on the models, are
+  the model's own proportions and not measurements.
 - **Promodu 2007**: means are from the abstract; the standard deviations are as tabulated in the
   Veale 2015 review.
 - **Volume** treats each as a cylinder: length × girth² ÷ 4π.
@@ -333,9 +343,11 @@ Figures are in `src/data/bust.ts`.
 ## How it is put together
 
 - `src/scene/stage.ts` is the 3D view: lights, the camera, touch, and whichever exhibit is on show.
-- `src/scene/pair.ts` is the penis exhibit. `body.ts` builds each model as a surface of revolution
-  with the asymmetries that make it read as anatomy, including the foreskin when uncircumcised;
-  axial length and mid-shaft circumference are exact. `chain.ts` is its physics, a chain of points
+- `src/scene/pair.ts` is the penis exhibit. `body.ts` builds each model ring by ring around its
+  axis, with the asymmetries that make it read as anatomy: the rim and the cleft under the head,
+  veins, creases in slack skin, and the foreskin when uncircumcised. Length along the axis to the
+  tip of the head and the circumference at mid-shaft are exact; the girth is measured round the
+  finished mesh. `chain.ts` is its physics, a chain of points
   solved with position-based dynamics. `sac.ts` is the scrotum, which hangs and swings as a pendulum.
 - `src/scene/bust.ts` is the breast exhibit. `torso-shape.ts` holds the geometry and the solver that
   fits the shape to the two tape measurements, including how far each breast hangs under its own
