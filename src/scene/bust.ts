@@ -86,7 +86,7 @@ export class BustExhibit implements Exhibit {
   private acc = 0;
 
   constructor(kit: Kit) {
-    this.skin = kit.skin(0.52, 0.08, 0.3, true);
+    this.skin = kit.skin(0.52, 0, 0.3, true);
     this.ghost = kit.ghost.clone();
     this.ghost.uniforms.power.value = 3.4;
     this.ghost.uniforms.floor.value = 0.06;
