@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { angles, breastVolume, bustForVolume, bustTape, sideTapes, skewForSides, solveShape, underTape } from './torso-shape';
+import {
+  angles,
+  breastVolume,
+  bustForVolume,
+  bustTape,
+  peakOf,
+  ringAt,
+  sectionAt,
+  sideTapes,
+  sideVolumes,
+  skewForSides,
+  solveShape,
+  underTape,
+  type BustForm,
+  type Shape,
+} from './torso-shape';
 
 // Measured on a finer outline than the solver itself uses.
 const phis = angles(360);
@@ -116,12 +131,132 @@ describe('how they sit', () => {
     }
   });
 
-  it('hangs lower with more, higher with less, and never past the foot of the model', () => {
+  it('hangs lower with more and higher with less', () => {
     const at = (sag: number) => solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag });
     expect(at(1).sagL).toBeGreaterThan(at(0).sagL);
     expect(at(-1).sagL).toBeLessThan(at(0).sagL * 0.2);
-    expect(at(1).sagL).toBeLessThan(at(1).fold);
-    expect(solveShape({ under: 70, bust: 125 }, { skew: 0, spread: 0, sag: 1 }).sagL).toBeLessThan(7);
+  });
+
+  it('gives the model as much body as its breasts hang down in front of', () => {
+    for (const [under, bust, sag] of [
+      [76.9, 89.7, 0],
+      [78, 104, 1],
+      [70, 125, 1],
+      [100, 170, 1],
+    ]) {
+      const s = solveShape({ under, bust }, { skew: 0, spread: 0, sag });
+      // The lowest point of a breast is clear of the foot of the model.
+      expect(survey(s).lowest).toBeGreaterThan(2);
+    }
+    // A model whose breasts sit high is cut at the waist; one whose breasts hang low reaches further down.
+    const high = solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag: -1 });
+    const low = solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag: 1 });
+    expect(low.fold).toBeGreaterThan(high.fold + 3);
+  });
+});
+
+/** What the left breast of a model covers: how wide it is, its lowest point, and how many of its points are on the wrong side of the chest. */
+function survey(s: Shape) {
+  const cols = angles(240);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let lowest = Infinity;
+  let astray = 0;
+  for (let k = 0; k <= 240; k++) {
+    const ring = ringAt(s, (s.top * k) / 240, cols, { plain: true });
+    for (let i = 0; i < cols.length; i++) {
+      const x = ring.xyz[i * 3];
+      if (ring.left[i] > 0.02) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        lowest = Math.min(lowest, ring.xyz[i * 3 + 1]);
+      }
+      if ((ring.left[i] > 0 && x <= 0) || (ring.right[i] > 0 && x >= 0)) astray++;
+    }
+  }
+  return { width: maxX - minX, lowest, astray };
+}
+
+describe('the shape of a breast as it grows', () => {
+  const even: BustForm = { skew: 0, spread: 0 };
+
+  it('gets wider as well as deeper, and does not draw out into a cone', () => {
+    // Through the ordinary sizes a breast is well over as wide as it stands out.
+    for (const bust of [84, 88, 92, 96, 100]) {
+      const s = solveShape({ under: 75, bust }, even);
+      expect(survey(s).width).toBeGreaterThan(1.4 * s.projection);
+    }
+    // And still wider than deep at a size few bras are made in.
+    const big = solveShape({ under: 70, bust: 105 }, even);
+    expect(survey(big).width).toBeGreaterThan(1.1 * big.projection);
+  });
+
+  it('is a shallow cap when small and a bulb that overhangs what it stands on when full', () => {
+    // Held high, so that what hangs below the under-bust line is the bulge and not the sag.
+    const firm: BustForm = { skew: 0, spread: 0, sag: -1 };
+    const small = solveShape({ under: 75, bust: 84 }, firm);
+    expect(survey(small).lowest).toBeGreaterThan(small.fold - 0.3);
+    const full = solveShape({ under: 70, bust: 112 }, firm);
+    expect(survey(full).lowest).toBeLessThan(full.fold - 1);
+  });
+
+  it('keeps each breast on its own side of the chest, however full', () => {
+    for (const [under, bust] of [
+      [75, 96],
+      [70, 125],
+      [60, 110],
+      [100, 170],
+    ]) {
+      expect(survey(solveShape({ under, bust }, { skew: 0, spread: -1, sag: 1 })).astray).toBe(0);
+    }
+  });
+
+  it('holds more on the larger side, and the two average out', () => {
+    const s = solveShape({ under: 78, bust: 95 }, { skew: 0.2, spread: 0 });
+    const [l, r] = sideVolumes(s);
+    expect(l).toBeGreaterThan(r * 1.15);
+    expect((l + r) / 2).toBeCloseTo(breastVolume(s), 6);
+  });
+});
+
+describe('where the nipples are', () => {
+  it('puts them on the chest of a flat model, pointing forward and a little outward', () => {
+    const s = solveShape({ under: 76, bust: 78 });
+    const left = peakOf(s, 1);
+    const right = peakOf(s, -1);
+    expect(left.x).toBeGreaterThan(6);
+    expect(right.x).toBeCloseTo(-left.x, 1);
+    expect(left.y).toBeCloseTo(s.apex, 0);
+    expect(left.nz).toBeGreaterThan(0.85);
+    expect(left.nx).toBeGreaterThan(0.1);
+    expect(right.nx).toBeLessThan(-0.1);
+  });
+
+  it('puts them at the front of a breast that stands up, and lower, pointing down, on one that hangs', () => {
+    const up = solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag: -1 });
+    const down = solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag: 1 });
+    const a = peakOf(up, 1);
+    const b = peakOf(down, 1);
+    expect(Math.abs(a.ny)).toBeLessThan(0.15);
+    expect(b.ny).toBeLessThan(-0.3);
+    // Measured from the under-bust line, which sits at a different height on the two models.
+    expect(b.y - down.fold).toBeLessThan(a.y - up.fold - 5);
+  });
+});
+
+describe('a level cut through the model', () => {
+  it('is the bare outline on a flat chest', () => {
+    const s = solveShape({ under: 76, bust: 78 });
+    expect(sectionAt(s, s.fold, angles(120))).toHaveLength(240);
+  });
+
+  it('finds the breast below the row it started from when it hangs', () => {
+    const s = solveShape({ under: 78, bust: 104 }, { skew: 0, spread: 0, sag: 1 });
+    // Level with the peaks, which have come down well below the middle of the footprint.
+    const xz = sectionAt(s, s.apex - s.sagL, angles(120));
+    let front = -Infinity;
+    for (let i = 1; i < xz.length; i += 2) front = Math.max(front, xz[i]);
+    expect(front).toBeGreaterThan(s.b + s.projection * 0.9);
   });
 });
 

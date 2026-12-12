@@ -300,8 +300,21 @@ Figures are in `src/data/bust.ts`.
   the UK band) with UK cups. Japan sizes the cup for itself, a letter for every 2.5 cm of bust
   over under-bust with A at 10 cm, and writes it first. These are from the usual conversion
   charts and the app's own arithmetic, not from a checked copy of each national standard.
-- **How they sit** scales the model's own sag for the size, from a tenth of it to nearly double.
-  It changes the shape and not the tape measurements, which the model still gives back exactly.
+- **How they sit** scales the model's own hang for the size, from a tenth of it to nearly double;
+  held high they are also rounder above, as in a firm bra. It changes the shape and not the tape
+  measurements, which the model still gives back exactly.
+- **The shape of a breast** is a rounded cap standing on a patch of the chest, not a bump pushed
+  straight out of it (which draws out into a cone as it grows). A small one is a shallow cap that
+  runs into the chest without an edge everywhere but underneath. As it fills, the cap passes a
+  half-ball and becomes a bulb that overhangs the crease beneath it, the patch it stands on
+  spreads toward the middle of the chest and round its side, and the whole of it hangs lower:
+  its bulk comes down nearly as one, keeping a round end, while the skin above it stretches flat.
+  The nipple sits at the front of a breast that stands up and lower, pointing down, on one that
+  hangs. These are the model's proportions, tuned by eye and against the one scan study below,
+  not measurements of anyone. The body is a torso from the waist to the neck, and reaches lower
+  when the breasts do.
+- **A bust more than 70 cm bigger than the under-bust** is not accepted: no body is being
+  described past that, and the model has nothing sensible to draw.
 - **Each side for itself:** a side is measured from the middle of the chest, over the fullest
   part, to the middle of the back. The app finds the difference in size between the two breasts
   at which the model's own two sides measure the same. Up to 60% difference; beyond that it gives
@@ -310,10 +323,10 @@ Figures are in `src/data/bust.ts`.
   around it gives back exactly the two numbers entered (the tape bridges the gap between the breasts,
   as a real one does); the volume is what that shape holds. Its proportions are set against
   Coltman 2022: at that study's average tape measurements (76.9 and 89.7 cm) the model stands
-  4.3 cm out, is 14.8 cm tall and holds about 350 mL a breast, against 4.35 cm, 15.2 cm and 365 mL
-  measured. It gives roughly 350, 550 and 770 mL at A, C and E on a 75 band, a little above the
+  4.3 cm out, is 15.0 cm tall and holds about 335 mL a breast, against 4.35 cm, 15.2 cm and 365 mL
+  measured. It gives roughly 340, 550 and 800 mL at A, C and E on a 75 band, a little above the
   range usually quoted for those cups (about 240 mL at A to about 700 mL at E). The model's breasts are
-  narrower than the study's (12.7 cm against 15.8 cm), whose outline runs further round the side.
+  a little narrower than the study's (14.7 cm round the chest against 15.8 cm).
   For scale, 385 Turkish students averaged 407 mL a breast (Avşar 2010), and across 356 Australian
   women volumes ran from 48 to 3,100 mL (Coltman 2017).
 
@@ -326,8 +339,11 @@ Figures are in `src/data/bust.ts`.
   solved with position-based dynamics. `sac.ts` is the scrotum, which hangs and swings as a pendulum.
 - `src/scene/bust.ts` is the breast exhibit. `torso-shape.ts` holds the geometry and the solver that
   fits the shape to the two tape measurements, including how far each breast hangs under its own
-  weight; `torso.ts` turns it into a mesh. Each breast moves on a damped spring whose pace depends
-  on its size.
+  weight; it measures the finished surface itself, by cutting it level for the tape and summing
+  under its facets for the volume, so the numbers hold whatever shape a breast takes. `torso.ts`
+  turns it into a mesh, with the rows drawn closest where a breast is. Each breast moves on a
+  damped spring whose pace depends on its size. The grain of the body's skin is laid by position
+  in the shader, so it does not stretch over a breast.
 - `src/scene/props.ts` builds the objects for scale. Real size and pictures live in `stage.ts`.
 - `src/modes/` has the panel for each mode; `src/ui/kit.ts` the pieces they share, `src/ui/history.ts`
   the chart of saved sets over time, and `src/lib/fit.ts` the fit rules.

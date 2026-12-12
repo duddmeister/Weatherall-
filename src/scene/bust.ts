@@ -86,7 +86,7 @@ export class BustExhibit implements Exhibit {
   private acc = 0;
 
   constructor(kit: Kit) {
-    this.skin = kit.skin(0.5, 0.1, 0.45);
+    this.skin = kit.skin(0.52, 0.08, 0.3, true);
     this.ghost = kit.ghost.clone();
     this.ghost.uniforms.power.value = 3.4;
     this.ghost.uniforms.floor.value = 0.06;
@@ -213,12 +213,15 @@ export class BustExhibit implements Exhibit {
           chips(g, unit, 1, new THREE.Vector3(x, top(1), 0));
         };
       } else {
+        // Looking down over the shoulders from in front, as one looks down at oneself in a mirror:
+        // straight down, the shoulders would hide all but the tips.
+        const tilt = 0.55;
         this.layout = {
           ...common,
-          box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: F + K + 2 },
+          box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: H * Math.sin(tilt) + (F + K) * Math.cos(tilt) + 2 },
           cz: (F - K) / 2,
           azimuth: 0,
-          polar: 0.14,
+          polar: tilt,
         };
         this.marks = (g, unit) => {
           chips(g, unit, 0, new THREE.Vector3(-x, H, -K - 0.4));
@@ -265,7 +268,7 @@ export class BustExhibit implements Exhibit {
       // The base is the footprint of the torso itself, not of the breasts above it.
       const grow = ghosted ? 0.7 : 0;
       const sh = r.torso.shape;
-      r.plinth.scale.set(sh.a * 0.93 + 0.9 + grow, ghosted ? PLINTH * 0.6 : PLINTH, sh.b * 0.95 + 0.9 + grow);
+      r.plinth.scale.set(sh.a * 0.9 + 0.9 + grow, ghosted ? PLINTH * 0.6 : PLINTH, sh.b * 0.93 + 0.9 + grow);
     });
     this.revision++;
 
@@ -415,7 +418,8 @@ export class BustExhibit implements Exhibit {
         if (!tap) return;
         // A tap bounces it: away from where it was touched, and mostly downward.
         const local = rig.group.worldToLocal(start.clone());
-        const peak = new THREE.Vector3(side * rig.torso.halfWidth * 0.5, rig.torso.shape.apex, rig.torso.front);
+        const at = rig.torso.peaks[side === 1 ? 0 : 1];
+        const peak = new THREE.Vector3(at.x, at.y, at.z);
         const away = peak.sub(local).setZ(0);
         if (away.lengthSq() < 0.25) away.set(0, -1, 0);
         away.normalize().multiplyScalar(0.6).add(tmpB.set(0, -0.8, 0));

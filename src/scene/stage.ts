@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Guides, type Inks } from './guides';
 import { buildProp, propById, type Prop } from './props';
-import { makeSkinBump } from './skin';
+import { makePoreBump, makeSkinBump } from './skin';
 import { len, type Unit } from '../lib/units';
 
 /** What must stay in frame, and from where the view starts. */
@@ -35,7 +35,8 @@ export interface Kit {
   bump: THREE.Texture;
   /** A shell that is nearly clear face-on and solid at its edge, drawn over everything. */
   ghost: THREE.ShaderMaterial;
-  skin(roughness: number, clearcoat: number, bumpScale: number): THREE.MeshPhysicalMaterial;
+  /** A skin material. `smooth` leaves out the creases, for the skin of the body. */
+  skin(roughness: number, clearcoat: number, bumpScale: number, smooth?: boolean): THREE.MeshPhysicalMaterial;
   disc: THREE.BufferGeometry;
 }
 
@@ -62,6 +63,54 @@ const DISTANCE = 220;
 const PAD = { top: 56, bottom: 76, side: 14 };
 
 /** The 3D view: lights, a camera you can orbit, touch, and whichever exhibit is on show. */
+/**
+ * Lay the grain of the skin by where a point is in space and not by texture coordinates, so it is
+ * the same size all over a body whose surface swells and narrows: no stretching over a breast,
+ * no bunching at the neck. Each point reads the grain along whichever axis its surface faces
+ * most, which costs no more than reading it by coordinates; where one axis hands over to the
+ * next the grain changes, but grain this fine shows no join.
+ */
+function grainBySpace(material: THREE.MeshPhysicalMaterial): void {
+  material.customProgramCacheKey = () => 'grain-by-space';
+  material.onBeforeCompile = (shader) => {
+    const shared = '#include <common>\nvarying vec3 vBodyPos;\nvarying vec3 vBodyFacing;';
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', shared)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyPos = position;\nvBodyFacing = normal;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', shared).replace(
+      '#include <bumpmap_pars_fragment>',
+      /* glsl */ `
+      #ifdef USE_BUMPMAP
+        uniform sampler2D bumpMap;
+        uniform float bumpScale;
+        vec2 bodyFace( vec3 v, vec3 n ) {
+          return n.x > n.y && n.x > n.z ? v.yz : ( n.y > n.z ? v.zx : v.xy );
+        }
+        vec2 dHdxy_fwd() {
+          // One repeat of the grain every 3.2 cm.
+          vec3 p = vBodyPos / 3.2;
+          vec3 n = abs( vBodyFacing );
+          vec2 at = bodyFace( p, n );
+          float h = texture2D( bumpMap, at ).x;
+          return bumpScale * vec2(
+            texture2D( bumpMap, at + bodyFace( dFdx( p ), n ) ).x - h,
+            texture2D( bumpMap, at + bodyFace( dFdy( p ), n ) ).x - h );
+        }
+        vec3 perturbNormalArb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection ) {
+          vec3 vSigmaX = normalize( dFdx( surf_pos.xyz ) );
+          vec3 vSigmaY = normalize( dFdy( surf_pos.xyz ) );
+          vec3 vN = surf_norm;
+          vec3 R1 = cross( vSigmaY, vN );
+          vec3 R2 = cross( vN, vSigmaX );
+          float fDet = dot( vSigmaX, R1 ) * faceDirection;
+          vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
+          return normalize( abs( fDet ) * surf_norm - vGrad );
+        }
+      #endif`,
+    );
+  };
+}
+
 export class Stage {
   /** Called once, the first time someone touches the scene. */
   onTouch: (() => void) | null = null;
@@ -147,10 +196,11 @@ export class Stage {
     this.scene.add(floor);
 
     const bump = makeSkinBump();
+    let pores: THREE.CanvasTexture | null = null;
     this.kit = {
       bump,
-      skin: (roughness, clearcoat, bumpScale) =>
-        new THREE.MeshPhysicalMaterial({
+      skin: (roughness, clearcoat, bumpScale, smooth = false) => {
+        const material = new THREE.MeshPhysicalMaterial({
           vertexColors: true,
           roughness,
           metalness: 0,
@@ -159,9 +209,12 @@ export class Stage {
           sheenColor: new THREE.Color(0.55, 0.2, 0.16),
           clearcoat,
           clearcoatRoughness: 0.55,
-          bumpMap: bump,
+          bumpMap: smooth ? (pores ??= makePoreBump()) : bump,
           bumpScale,
-        }),
+        });
+        if (smooth) grainBySpace(material);
+        return material;
+      },
       ghost: new THREE.ShaderMaterial({
         // `power` sets how thin the solid edge is, `floor` how much tint the face-on parts keep.
         uniforms: { tint: { value: new THREE.Color() }, power: { value: 1.8 }, floor: { value: 0.14 } },

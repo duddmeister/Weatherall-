@@ -4,36 +4,57 @@ import {
   bare,
   EVEN,
   fullest,
-  OUT_X,
-  OUT_Z,
+  peakOf,
   ringAt,
   sectionAt,
   solveShape,
   tapePath,
   type BustForm,
   type BustSize,
+  type Peak,
+  type Ring,
   type Shape,
 } from './torso-shape';
 
-const COLS = 200;
+const COLS = 240;
 const SEAM = COLS + 1;
-const BODY_ROWS = 104;
+const BODY_ROWS = 196;
 /** Below the body rows: centre, cap ring, bevel. The same again above. */
 const ROWS = BODY_ROWS + 6;
 const PHIS = angles(COLS);
-/** How rounded the cut edges at the top and bottom are, in cm. */
-const BEVEL = 1.5;
+/** How rounded the cut edges at the foot and the neck are, in cm. */
+const BEVEL = 1.2;
+/** The most points a tape loop can have. */
+const TAPE_POINTS = SEAM * 2;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
+/** A repeatable scatter of small differences, so that skin is not one flat colour: one value for each point of the surface. */
+const MOTTLE = (() => {
+  const out = new Float32Array(ROWS * SEAM);
+  for (let j = 0; j < ROWS; j++) {
+    for (let i = 0; i <= COLS; i++) {
+      const a = (i % COLS) / COLS;
+      const x = Math.sin(a * Math.PI * 2) * 9;
+      const z = Math.cos(a * Math.PI * 2) * 9;
+      const y = j * 0.21;
+      out[j * SEAM + i] =
+        Math.sin(x * 0.9 + y * 0.53 + 1.7) * Math.sin(y * 0.71 - z * 0.8 + 0.4) * 0.6 +
+        Math.sin(x * 2.3 - y * 1.9 + z * 2.1) * 0.25 +
+        Math.sin(x * 5.1 + y * 4.3 - z * 3.7 + 2.2) * 0.15;
+    }
+  }
+  return out;
+})();
+
 /**
- * One chest model: a section of torso with a breast either side, standing on
- * the floor. The surface is built from the shape in torso-shape.ts; each
- * breast can then be pushed around as a whole by a small offset, which is
- * what the springs in the exhibit drive.
+ * One chest model: a torso from the waist to the neck with a breast either
+ * side, standing on the floor. The surface is built from the shape in
+ * torso-shape.ts; each breast can then be pushed around as a whole by a small
+ * offset, which is what the springs in the exhibit drive.
  */
 export class Torso {
   readonly geometry = new THREE.BufferGeometry();
@@ -45,17 +66,34 @@ export class Torso {
   halfWidth = 0;
   front = 0;
   back = 0;
+  /** Where each nipple is and which way it points: left (+x), then right. */
+  peaks: [Peak, Peak] = [
+    { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1 },
+    { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1 },
+  ];
 
   private readonly rest = new Float32Array(ROWS * SEAM * 3);
   private readonly positions = new Float32Array(ROWS * SEAM * 3);
   private readonly normals = new Float32Array(ROWS * SEAM * 3);
   private readonly colors = new Float32Array(ROWS * SEAM * 3);
-  private readonly uvs = new Float32Array(ROWS * SEAM * 2);
   /** How much each vertex follows the left and right breast, 0–1. */
   private readonly wl = new Float32Array(ROWS * SEAM);
   private readonly wr = new Float32Array(ROWS * SEAM);
   /** Distance of each vertex from the nearer nipple, for colouring. */
   private readonly near = new Float32Array(ROWS * SEAM);
+  /** How much each vertex sits in a crease or under an overhang, 0–1: it is drawn darker. */
+  private readonly shade = new Float32Array(ROWS * SEAM);
+  private readonly rowY = new Float32Array(ROWS);
+  private readonly ring: Ring = {
+    xyz: new Float32Array(COLS * 3),
+    arc: new Float32Array(COLS),
+    left: new Float32Array(COLS),
+    right: new Float32Array(COLS),
+  };
+  /** The rows a breast reaches: only these move when one is pushed. */
+  private moveFrom = 0;
+  private moveTo = 0;
+  private settled = false;
   private readonly tone = new THREE.Color('#d09a76');
   private readonly underLoop: THREE.LineLoop;
   private readonly bustLoop: THREE.LineLoop;
@@ -67,7 +105,8 @@ export class Torso {
     g.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('normal', new THREE.BufferAttribute(this.normals, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(this.uvs, 2));
+    // The grain of the skin is laid by position, but the material still wants coordinates to exist.
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(ROWS * SEAM * 2), 2));
     const index: number[] = [];
     for (let j = 0; j < ROWS - 1; j++) {
       for (let i = 0; i < COLS; i++) {
@@ -81,11 +120,12 @@ export class Torso {
     g.boundingSphere = new THREE.Sphere();
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
 
     const loop = () => {
       const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SEAM * 3), 3));
+      lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TAPE_POINTS * 3), 3));
       const l = new THREE.LineLoop(lg, tapeMaterial);
       l.frustumCulled = false;
       this.tapes.add(l);
@@ -104,12 +144,41 @@ export class Torso {
     if (this.shape) this.paint();
   }
 
+  /** Heights of the rows: close together where a breast is and over the shoulders, further apart elsewhere. */
+  private layRows(s: Shape): void {
+    const from = BEVEL;
+    const to = s.top - BEVEL;
+    const N = 320;
+    const cum = new Float32Array(N + 1);
+    const bandTo = s.apex + s.rUp;
+    for (let i = 0; i < N; i++) {
+      const y = from + ((to - from) * (i + 0.5)) / N;
+      const v = (y - s.fold) / s.kv;
+      const band = smooth(s.fold - 1.2, s.fold + 0.2, y) * (1 - smooth(bandTo - 0.5, bandTo + 1.5, y));
+      const shoulder = smooth(19.5, 21, v) * (1 - smooth(26, 27, v));
+      cum[i + 1] = cum[i] + 1 + 2.9 * band + 1.6 * shoulder;
+    }
+    const y = this.rowY;
+    y[0] = y[1] = 0;
+    y[2] = BEVEL * 0.42;
+    y[ROWS - 3] = s.top - BEVEL * 0.42;
+    y[ROWS - 2] = y[ROWS - 1] = s.top;
+    let k = 0;
+    for (let j = 0; j < BODY_ROWS; j++) {
+      const want = (cum[N] * j) / (BODY_ROWS - 1);
+      while (k < N - 1 && cum[k + 1] < want) k++;
+      const f = cum[k + 1] > cum[k] ? (want - cum[k]) / (cum[k + 1] - cum[k]) : 0;
+      y[3 + j] = from + ((to - from) * (k + Math.min(1, f))) / N;
+    }
+  }
+
   setShape(size: BustSize, form: BustForm = EVEN): void {
     if (
       size.under === this.size.under &&
       size.bust === this.size.bust &&
       form.skew === this.form.skew &&
-      form.spread === this.form.spread
+      form.spread === this.form.spread &&
+      (form.sag ?? 0) === (this.form.sag ?? 0)
     ) {
       return;
     }
@@ -117,98 +186,152 @@ export class Torso {
     this.form = { ...form };
     const s = (this.shape = solveShape(size, form));
     const R = this.rest;
-    const wraps = Math.max(4, Math.round(size.under / 3));
+    this.layRows(s);
     let halfWidth = 0;
     let front = 0;
     let back = 0;
+    let moveFrom = ROWS;
+    let moveTo = 0;
 
-    // Arc fractions at the under-bust line give the texture an even grain all the way round.
-    const foldRing = ringAt(bare(s), s.fold, PHIS);
-    const frac = new Float32Array(SEAM);
-    let total = 0;
-    for (let i = 0; i < COLS; i++) {
-      frac[i] = total;
-      const j = (i + 1) % COLS;
-      total += Math.hypot(foldRing.xz[j * 2] - foldRing.xz[i * 2], foldRing.xz[j * 2 + 1] - foldRing.xz[i * 2 + 1]);
-    }
-    frac[COLS] = total;
-    for (let i = 0; i <= COLS; i++) frac[i] /= total;
-
-    const nipple = s.projection > 0 ? 0.3 : 0.18;
     for (let j = 0; j < ROWS; j++) {
-      // Which height, and how far in from the full outline, this row sits.
-      let y: number;
+      const y = this.rowY[j];
+      // How far in from the full outline this row sits: the ends close over in a rounded edge.
       let scale = 1;
-      if (j === 0 || j === 1) y = 0;
-      else if (j === 2) y = BEVEL * 0.45;
-      else if (j === ROWS - 3) y = s.top - BEVEL * 0.45;
-      else if (j >= ROWS - 2) y = s.top;
-      else y = BEVEL + ((s.top - 2 * BEVEL) * (j - 3)) / (BODY_ROWS - 1);
       if (j === 0 || j === ROWS - 1) scale = 0;
-      else if (j === 1 || j === ROWS - 2) scale = 0.945;
-      else if (j === 2 || j === ROWS - 3) scale = 0.988;
-
-      const ring = scale === 0 ? null : ringAt(s, y, PHIS, scale);
+      else if (j === 1 || j === ROWS - 2) scale = 0.93;
+      else if (j === 2 || j === ROWS - 3) scale = 0.985;
+      const ring = scale === 0 ? null : ringAt(s, y, PHIS, { scale, into: this.ring });
+      let moves = false;
       for (let i = 0; i <= COLS; i++) {
         const c = i % COLS;
         const k = j * SEAM + i;
-        let x = 0;
-        let z = 0;
         let l = 0;
         let r = 0;
-        let d = 99;
         if (ring) {
-          x = ring.xz[c * 2];
-          z = ring.xz[c * 2 + 1];
-          if (scale === 1) {
-            l = ring.left[c];
-            r = ring.right[c];
-            const dy = y - s.apex;
-            const dl = Math.hypot(ring.arc[c] - s.spacing, dy);
-            const dr = Math.hypot(ring.arc[c] + s.spacing, dy);
-            d = Math.min(dl, dr);
-            const bump = nipple * Math.exp(-(d * d) / (2 * 0.4 * 0.4)) + 0.08 * Math.exp(-(d * d) / (2 * 1.5 * 1.5));
-            x += (dl < dr ? OUT_X : -OUT_X) * bump;
-            z += OUT_Z * bump;
-            halfWidth = Math.max(halfWidth, Math.abs(x));
-            front = Math.max(front, z);
-            back = Math.max(back, -z);
-          }
+          const x = (R[k * 3] = ring.xyz[c * 3]);
+          R[k * 3 + 1] = ring.xyz[c * 3 + 1];
+          const z = (R[k * 3 + 2] = ring.xyz[c * 3 + 2]);
+          l = ring.left[c];
+          r = ring.right[c];
+          if (Math.abs(x) > halfWidth) halfWidth = Math.abs(x);
+          if (z > front) front = z;
+          if (-z > back) back = -z;
+        } else {
+          R[k * 3] = 0;
+          R[k * 3 + 1] = y;
+          R[k * 3 + 2] = j === 0 ? 0.4 * s.kv : 0.65 * s.kv;
         }
-        R[k * 3] = x;
-        // Each breast hangs a little under its own weight, most at its peak.
-        R[k * 3 + 1] = y - (s.sagL * l + s.sagR * r);
-        R[k * 3 + 2] = z;
         // The whole breast follows a push, the peak most of all.
         this.wl[k] = l > 0 ? Math.pow(l, 0.7) : 0;
         this.wr[k] = r > 0 ? Math.pow(r, 0.7) : 0;
-        this.near[k] = d;
-        this.uvs[k * 2] = frac[i] * wraps;
-        this.uvs[k * 2 + 1] = y / 3;
+        if (l > 0 || r > 0) moves = true;
+      }
+      if (moves) {
+        if (j < moveFrom) moveFrom = j;
+        if (j > moveTo) moveTo = j;
       }
     }
+    this.moveFrom = moveFrom;
+    this.moveTo = moveTo;
+    this.settled = false;
     this.halfWidth = halfWidth;
     this.front = front;
     this.back = back;
-    this.geometry.attributes.uv.needsUpdate = true;
 
-    // Tape loops, a hair proud of the skin so they do not sink into it.
-    const lift = 1.012;
-    const under = this.underLoop.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < SEAM; i++) {
-      const c = i % COLS;
-      under.setXYZ(i, foldRing.xz[c * 2] * lift, s.fold, foldRing.xz[c * 2 + 1] * lift);
+    this.peaks = [peakOf(s, 1), peakOf(s, -1)];
+    this.shadeCreases(s);
+    this.raiseNipples(s);
+    this.layTapes(s);
+    this.paint();
+  }
+
+  /** Mark what lies in the crease under a breast, in the shadow beneath one that hangs, and between two that meet. */
+  private shadeCreases(s: Shape): void {
+    const R = this.rest;
+    const shade = this.shade;
+    shade.fill(0);
+    if (s.projection <= 0) return;
+    // The lowest point of the breast above each line of the surface.
+    const low = new Float32Array(SEAM).fill(Infinity);
+    for (let j = 3; j < ROWS - 3; j++) {
+      for (let i = 0; i <= COLS; i++) {
+        const k = j * SEAM + i;
+        if (this.wl[k] > 0.25 || this.wr[k] > 0.25) low[i] = Math.min(low[i], R[k * 3 + 1]);
+      }
     }
+    const cleft = smooth(5, 11, s.projection);
+    for (let j = 3; j < ROWS - 3; j++) {
+      const y = this.rowY[j];
+      const lower = smooth(0, 0.8, (s.apex - y) / s.rDown);
+      for (let i = 0; i <= COLS; i++) {
+        const k = j * SEAM + i;
+        const w = Math.max(this.wl[k], this.wr[k]);
+        let d = 0;
+        if (w > 0) {
+          // The underside, where it turns in to meet the chest.
+          d = 0.34 * lower * (1 - smooth(0, 0.3, w));
+          // The inner faces of two full breasts.
+          d = Math.max(d, 0.24 * cleft * (1 - smooth(0.4, 2.2, Math.abs(R[k * 3]))) * smooth(0.1, 0.5, w));
+        } else if (low[i] < Infinity) {
+          // The chest behind and just beneath a breast that hangs over it.
+          const under = low[i] - R[k * 3 + 1];
+          if (y <= s.fold + 0.3) d = under < 0 ? 0.5 : 0.3 * (1 - smooth(0, 2, under));
+        }
+        shade[k] = d;
+      }
+    }
+  }
+
+  /** Stand the nipples up from the surface, and note how far every point is from one. */
+  private raiseNipples(s: Shape): void {
+    const R = this.rest;
+    const near = this.near;
+    near.fill(99);
+    const reach = 4.2;
+    for (let side = 0; side < 2; side++) {
+      const peak = this.peaks[side];
+      const p = side === 0 ? s.pL : s.pR;
+      // A flat chest has small, flat ones.
+      const radius = p > 0.3 ? Math.min(0.72, 0.5 + 0.012 * p) : 0.36;
+      const height = p > 0.3 ? Math.min(0.85, 0.48 + 0.02 * p) : 0.2;
+      for (let j = 3; j < ROWS - 3; j++) {
+        if (Math.abs(this.rowY[j] - peak.y - (side === 0 ? s.sagL : s.sagR)) > reach + s.rDown + (side === 0 ? s.sagL : s.sagR)) continue;
+        for (let i = 0; i <= COLS; i++) {
+          const k = j * SEAM + i;
+          const q = k * 3;
+          const dx = R[q] - peak.x;
+          if (dx > reach || dx < -reach) continue;
+          const ey = R[q + 1] - peak.y;
+          const ez = R[q + 2] - peak.z;
+          const d = Math.sqrt(dx * dx + ey * ey + ez * ez);
+          if (d >= near[k]) continue;
+          near[k] = d;
+          if (d > reach) continue;
+          const tip = 1 - smooth(0.5 * radius, 1.25 * radius, d);
+          const bump = height * tip * (1 + 0.1 * (1 - Math.min(1, (d / radius) ** 2))) + 0.09 * Math.exp(-((d / 1.4) ** 2));
+          R[q] += peak.nx * bump;
+          R[q + 1] += peak.ny * bump;
+          R[q + 2] += peak.nz * bump;
+        }
+      }
+    }
+  }
+
+  /** Tape loops, a hair proud of the skin so they do not sink into it. */
+  private layTapes(s: Shape): void {
+    const lift = 1.012;
+    const fold = ringAt(bare(s), s.fold, PHIS, { plain: true, into: this.ring }).xyz;
+    const under = this.underLoop.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < COLS; i++) under.setXYZ(i, fold[i * 3] * lift, s.fold, fold[i * 3 + 2] * lift);
     under.needsUpdate = true;
+    this.underLoop.geometry.setDrawRange(0, COLS);
     const level = fullest(s);
     const path = tapePath(sectionAt(s, level, PHIS));
     const bust = this.bustLoop.geometry.attributes.position as THREE.BufferAttribute;
-    const count = Math.min(SEAM, path.length / 2);
+    const count = Math.min(TAPE_POINTS, path.length / 2);
     for (let i = 0; i < count; i++) bust.setXYZ(i, path[i * 2] * lift, level, path[i * 2 + 1] * lift);
     bust.needsUpdate = true;
     this.bustLoop.geometry.setDrawRange(0, count);
-
-    this.paint();
   }
 
   private paint(): void {
@@ -221,27 +344,35 @@ export class Torso {
       Math.min(1, hsl.s * 0.95 + 0.04),
       Math.max(0.07, hsl.l * 0.74 - 0.03),
     );
-    const tip = areola.clone().multiplyScalar(0.9);
-    const radius = 1.55 + 0.07 * s.projection;
+    const tip = areola.clone().multiplyScalar(0.88);
+    // Skin in a fold is deeper and warmer, not just darker.
+    const deep = new THREE.Color().setHSL((hsl.h - 0.012 + 1) % 1, Math.min(1, hsl.s * 1.12), hsl.l * 0.6);
+    const radius = s.projection > 0.3 ? Math.min(3.2, 1.75 + 0.11 * s.projection) : 1.35;
     const c = this.colors;
     for (let k = 0; k < ROWS * SEAM; k++) {
+      const q = k * 3;
       const d = this.near[k];
-      const inAreola = 1 - smooth(radius - 0.3, radius + 0.3, d);
-      const inTip = 1 - smooth(0.35, 0.75, d);
-      // A touch of shade where the breast meets the chest underneath, for depth.
-      const y = this.rest[k * 3 + 1];
-      const lifted = Math.max(this.wl[k], this.wr[k]);
-      const under = y < s.apex ? (1 - smooth(0, 0.35, lifted)) * smooth(s.fold - 2.5, s.fold, y) * (1 - smooth(s.fold, s.fold + 1.5, y)) : 0;
-      const shade = 1 - 0.1 * under * (s.projection > 1 ? 1 : 0);
-      let r = skin.r + (areola.r - skin.r) * inAreola;
-      let g = skin.g + (areola.g - skin.g) * inAreola;
-      let b = skin.b + (areola.b - skin.b) * inAreola;
+      const grain = MOTTLE[k];
+      // The edge of the areola is soft and a little uneven.
+      const inAreola = 1 - smooth(radius - 0.4, radius + 0.25, d + 0.12 * grain);
+      const inTip = 1 - smooth(0.4, 0.85, d);
+      const fold = this.shade[k];
+      const vary = 1 + 0.022 * grain;
+      let r = skin.r * vary;
+      let g = skin.g * (1 + 0.016 * grain);
+      let b = skin.b * (1 + 0.012 * grain);
+      r += (deep.r - r) * fold;
+      g += (deep.g - g) * fold;
+      b += (deep.b - b) * fold;
+      r += (areola.r - r) * inAreola;
+      g += (areola.g - g) * inAreola;
+      b += (areola.b - b) * inAreola;
       r += (tip.r - r) * inTip;
       g += (tip.g - g) * inTip;
       b += (tip.b - b) * inTip;
-      c[k * 3] = r * shade;
-      c[k * 3 + 1] = g * shade;
-      c[k * 3 + 2] = b * shade;
+      c[q] = r;
+      c[q + 1] = g;
+      c[q + 2] = b;
     }
     this.geometry.attributes.color.needsUpdate = true;
   }
@@ -258,8 +389,11 @@ export class Torso {
     const P = this.positions;
     const R = this.rest;
     const N = this.normals;
-    const n = ROWS * SEAM;
-    for (let k = 0; k < n; k++) {
+    // Once the whole surface has been laid out, only the rows a breast reaches ever change.
+    const from = this.settled ? Math.max(1, this.moveFrom - 1) : 0;
+    const to = this.settled ? Math.min(ROWS - 2, this.moveTo + 1) : ROWS - 1;
+    if (this.settled && this.moveTo < this.moveFrom) return;
+    for (let k = from * SEAM, end = (to + 1) * SEAM; k < end; k++) {
       const a = this.wl[k];
       const b = this.wr[k];
       const q = k * 3;
@@ -267,7 +401,7 @@ export class Torso {
       P[q + 1] = R[q + 1] + left.y * a + right.y * b;
       P[q + 2] = R[q + 2] + left.z * a + right.z * b;
     }
-    for (let j = 0; j < ROWS; j++) {
+    for (let j = from; j <= to; j++) {
       const row = j * SEAM;
       if (j === 0 || j === ROWS - 1) {
         for (let i = 0; i < SEAM; i++) {
@@ -306,6 +440,7 @@ export class Torso {
         N[q + 2] = nz;
       }
     }
+    this.settled = true;
     this.geometry.attributes.position.needsUpdate = true;
     this.geometry.attributes.normal.needsUpdate = true;
     const sphere = this.geometry.boundingSphere!;
