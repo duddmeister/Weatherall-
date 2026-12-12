@@ -561,5 +561,12 @@
  "{0} in length": "{0} de longitud",
  "{0} percentile": "{0} percentil",
  "{0}, the average": "{0}, la media",
- "“Grower” and “shower” are from one clinic's study of 274 men being seen for erection problems, about a quarter of whom were growers. They are labels, not a measure of anything that matters.": "«Grower» y «shower» provienen del estudio de una clínica con 274 hombres atendidos por problemas de erección, de los cuales aproximadamente una cuarta parte eran «growers». Son etiquetas, no una medida de nada que importe."
+ "“Grower” and “shower” are from one clinic's study of 274 men being seen for erection problems, about a quarter of whom were growers. They are labels, not a measure of anything that matters.": "«Grower» y «shower» provienen del estudio de una clínica con 274 hombres atendidos por problemas de erección, de los cuales aproximadamente una cuarta parte eran «growers». Son etiquetas, no una medida de nada que importe.",
+ "Foreskin": "Prepucio",
+ "covering": "cubriendo",
+ "drawn back": "retraído",
+ "covers the head": "cubre el glande",
+ "drawn right back": "retraído del todo",
+ "{0}% drawn back": "retraído un {0}%",
+ "Length is measured to the tip of the head, not to the end of the foreskin.": "La longitud se mide hasta la punta del glande, no hasta el extremo del prepucio."
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-const RINGS = 30;
-const RADIAL = 48;
+const RINGS = 64;
+const RADIAL = 88;
 const COLS = RADIAL + 1;
 const TAU = Math.PI * 2;
 
@@ -9,6 +9,48 @@ const smooth = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+// What does not change with size, worked out once: for each column its direction and the bands
+// along the front and back, and for every vertex the wrinkle it sits on.
+const SIN = new Float32Array(COLS);
+const COS = new Float32Array(COLS);
+const FRONT = new Float32Array(COLS);
+const BACK = new Float32Array(COLS);
+const SEAM = new Float32Array(COLS);
+const SIN3 = new Float32Array(COLS);
+const COS3 = new Float32Array(COLS);
+for (let i = 0; i < COLS; i++) {
+  const psi = ((i % RADIAL) / RADIAL) * TAU;
+  SIN[i] = Math.sin(psi);
+  COS[i] = Math.cos(psi);
+  FRONT[i] = Math.exp(-((Math.sin(psi / 2) / 0.16) ** 2));
+  BACK[i] = Math.exp(-((Math.cos(psi / 2) / 0.16) ** 2));
+  SEAM[i] = Math.exp(-((Math.sin(psi / 2) / 0.03) ** 2)) + Math.exp(-((Math.cos(psi / 2) / 0.03) ** 2));
+  SIN3[i] = Math.sin(psi * 3);
+  COS3[i] = Math.cos(psi * 3);
+}
+// Scratch, so that reshaping it while a size glides makes nothing new.
+const hsl = { h: 0, s: 0, l: 0 };
+const baseTone = new THREE.Color();
+const lineTone = new THREE.Color();
+let folds: Float32Array | null = null;
+/** Folds that run across it, wandering and breaking up as they go round: about -1.5 to 1.5 at each vertex. */
+function foldTable(): Float32Array {
+  if (folds) return folds;
+  const table = new Float32Array(RINGS * COLS);
+  for (let j = 0; j < RINGS; j++) {
+    const v = j / (RINGS - 1);
+    for (let i = 0; i < COLS; i++) {
+      const psi = ((i % RADIAL) / RADIAL) * TAU;
+      table[j * COLS + i] =
+        Math.sin(TAU * 13 * v + 2.6 * Math.sin(2 * psi + 5 * v) + 1.7 * Math.sin(5 * psi + 2.1 + 3 * v) + 0.9 * Math.sin(9 * psi + 11 * v)) *
+          (0.5 + 0.5 * Math.sin(3 * psi + 7 * v + 0.6)) +
+        0.6 * Math.sin(TAU * 7.3 * v + 2.3 * Math.sin(3 * psi + 1.0) + 1.1 * Math.sin(7 * psi + 4 * v) + 2.2) * (0.5 + 0.5 * Math.sin(4 * psi + 3.3 - 6 * v));
+    }
+  }
+  folds = table;
+  return table;
+}
 
 /** Size of the scrotum for a shaft of a given girth: it grows with it, but slowly. */
 export function sacSize(girth: number): { height: number; halfWidth: number; halfDepth: number } {
@@ -18,7 +60,9 @@ export function sacSize(girth: number): { height: number; halfWidth: number; hal
 
 /**
  * The scrotum: a soft two-lobed pouch that hangs from the underside of the
- * base and swings like a pendulum. The mesh is rigid; the swing only turns it.
+ * base and swings like a pendulum. Its skin lies in fine wrinkles, with a seam
+ * down the middle, and one side hangs a little lower than the other.
+ * The mesh is rigid; the swing only turns it.
  *
  * Local axes: it hangs down -y from the origin, +z is its front, x is side to side.
  */
@@ -86,31 +130,46 @@ export class Sac {
     this.halfDepth = D;
     const P = this.positions;
     const skin = this.tone;
-    const hsl = { h: 0, s: 0, l: 0 };
     skin.getHSL(hsl);
     // Scrotal skin is a shade darker and redder than the shaft's.
-    const base = new THREE.Color().setHSL((hsl.h - 0.012 + 1) % 1, Math.min(1, hsl.s * 1.04), hsl.l * 0.86);
+    const base = baseTone.setHSL((hsl.h - 0.012 + 1) % 1, Math.min(1, hsl.s * 1.04), hsl.l * 0.86);
+
+    const wrinkles = foldTable();
+    const seamTone = lineTone.setHSL((hsl.h - 0.02 + 1) % 1, Math.min(1, hsl.s * 1.05), hsl.l * 0.66);
 
     for (let j = 0; j < RINGS; j++) {
       const v = j / (RINGS - 1);
       // A pear: a narrow, rounded top where it attaches, widening steadily to its fullest
       // two-thirds of the way down, then rounding to a close.
-      const top = v < 0.12 ? Math.sqrt(Math.max(0, 1 - (1 - v / 0.12) ** 2)) : 1;
-      const widen = 0.42 + 0.58 * smooth(0, 0.66, v);
-      const close = v < 0.6 ? 1 : Math.sqrt(Math.max(0, 1 - ((v - 0.6) / 0.4) ** 2));
+      const top = v < 0.1 ? Math.sqrt(Math.max(0, 1 - (1 - v / 0.1) ** 2)) : 1;
+      const widen = 0.4 + 0.6 * smooth(0, 0.64, v);
+      const close = v < 0.62 ? 1 : Math.sqrt(Math.max(0, 1 - ((v - 0.62) / 0.38) ** 2));
       const profile = top * widen * close;
-      const groove = 0.13 * smooth(0.2, 0.75, v);
+      const groove = 0.17 * smooth(0.2, 0.72, v);
       const belly = 0.3 * D * Math.sin(Math.PI * Math.min(1, v / 0.9));
+      // Each testis shows through as a soft swell, one lower than the other.
+      const low = 0.11 * Math.exp(-(((v - 0.74) / 0.2) ** 2));
+      const high = 0.1 * Math.exp(-(((v - 0.6) / 0.2) ** 2));
+      // The wrinkles: none where it attaches, fewer where the skin is stretched over the bottom.
+      const depth = 0.017 * smooth(0.06, 0.28, v) * (1 - 0.55 * smooth(0.8, 1, v));
+      const sv = Math.sin(v * 9);
+      const cv = Math.cos(v * 9);
       for (let i = 0; i <= RADIAL; i++) {
-        const psi = ((i % RADIAL) / RADIAL) * TAU;
-        const front = Math.exp(-((Math.sin(psi / 2) / 0.16) ** 2));
-        const back = Math.exp(-((Math.cos(psi / 2) / 0.16) ** 2));
-        // The seam down the middle divides it into two lobes.
-        const r = profile * (1 - groove * (front + 0.7 * back));
-        const x = W * r * Math.sin(psi);
-        const z = D * r * Math.cos(psi) + belly;
+        const sin = SIN[i];
+        const front = FRONT[i];
+        const back = BACK[i];
+        const seam = SEAM[i];
+        const fold = wrinkles[j * COLS + i];
+        // The seam down the middle divides it into two lobes, and stands up along its line.
+        const r =
+          profile *
+          (1 - groove * (front + 0.7 * back) + 0.022 * seam * smooth(0.1, 0.3, v)) *
+          (1 + low * Math.max(0, sin) + high * Math.max(0, -sin)) *
+          (1 + depth * fold);
+        const x = W * r * sin;
+        const z = D * r * COS[i] + belly;
         // One side hangs a little lower than the other, as they do.
-        const y = -H * v - 0.07 * H * (x / W) * smooth(0.3, 1, v);
+        const y = -H * v - 0.09 * H * (x / W) * smooth(0.3, 1, v);
         const k = j * COLS + i;
         P[k * 3] = x;
         P[k * 3 + 1] = y;
@@ -118,10 +177,14 @@ export class Sac {
         this.uvs[k * 2] = (i / RADIAL) * 5;
         this.uvs[k * 2 + 1] = v * 2;
         const shade =
-          (1 - 0.1 * front * smooth(0.1, 0.5, v)) * (1 - 0.07 * smooth(0.6, 1, v)) * (1 + 0.03 * Math.sin(psi * 7 + v * 9));
-        this.colors[k * 3] = base.r * shade;
-        this.colors[k * 3 + 1] = base.g * shade;
-        this.colors[k * 3 + 2] = base.b * shade;
+          (1 - 0.08 * front * smooth(0.1, 0.5, v)) *
+          (1 - 0.08 * smooth(0.6, 1, v)) *
+          (1 + 0.035 * (SIN3[i] * cv + COS3[i] * sv)) *
+          (1 + 4.2 * depth * fold);
+        const line = 0.55 * seam * smooth(0.08, 0.25, v);
+        this.colors[k * 3] = (base.r + (seamTone.r - base.r) * line) * shade;
+        this.colors[k * 3 + 1] = (base.g + (seamTone.g - base.g) * line) * shade;
+        this.colors[k * 3 + 2] = (base.b + (seamTone.b - base.b) * line) * shade;
       }
     }
 

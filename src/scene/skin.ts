@@ -70,6 +70,38 @@ export function makeSkinBump(size = 256): THREE.CanvasTexture {
 }
 
 /**
+ * Height map for the skin of the body: fine grain and nothing else. The creases that suit the
+ * skin of a shaft read as wrinkles on a chest.
+ */
+export function makePoreBump(size = 256): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const rand = mulberry32(29);
+  const pores = lattice(128, 128, rand);
+  const grain = lattice(52, 52, rand);
+  const mottle = lattice(11, 11, rand);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      const h = 0.5 + 0.2 * (pores(u, v) - 0.5) + 0.26 * (grain(u, v) - 0.5) + 0.2 * (mottle(u, v) - 0.5);
+      const c = Math.max(0, Math.min(255, Math.round(h * 255)));
+      const k = (y * size + x) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = c;
+      img.data[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
  * The cut face for the cross-section view, drawn as a textbook diagram:
  * skin, the two erectile columns on top, the third underneath with the
  * urethra through it, and the dorsal vessels.

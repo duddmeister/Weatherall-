@@ -40,12 +40,15 @@ import { t, translateDom } from '../i18n';
 /** How short and how long one side's measurement can be, in centimetres. */
 const SIDE_LIMITS: [number, number] = [25, 90];
 
-/** Keep a pair sensible: the bust is never smaller than the ribcage under it. */
+/** The most a bust can be bigger than the ribcage under it, in centimetres: past this no body is being described. */
+const MOST_APART = 70;
+
+/** Keep a pair sensible: the bust is never smaller than the ribcage under it, nor impossibly bigger. */
 function settle(size: BustSize, changed: keyof BustSize): BustSize {
   const under = clamp(size.under, BUST_LIMITS.under);
   let bust = clamp(size.bust, BUST_LIMITS.bust);
   if (bust < under) bust = changed === 'under' ? under : Math.max(bust, under);
-  return { under, bust };
+  return { under, bust: Math.min(bust, under + MOST_APART) };
 }
 
 export class BustMode implements Mode {

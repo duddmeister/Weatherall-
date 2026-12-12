@@ -39,6 +39,11 @@ export interface PenisState {
   view: ViewId;
   /** Circumcised or not. Applies to both models, so the comparison is like for like. */
   cut: boolean;
+  /**
+   * How far the foreskin is drawn back on models that have one: 0 covers the head and ends in its
+   * gathered tip, 1 sits behind the head. Both models, like `cut`.
+   */
+  fore: number;
   /** Curve and taper of the person's own model. */
   shape: PairShape;
   /** Which way it points when erect, in degrees above level: it decides how much of it its owner can see. */
@@ -152,6 +157,7 @@ export function defaults(): AppState {
       study: DEFAULT_STUDY,
       view: 'side',
       cut: true,
+      fore: 0,
       shape: { curve: 0, side: 0, taper: 0 },
       angle: 20,
       depth: null,
@@ -276,6 +282,7 @@ export function parseState(raw: unknown): AppState {
   // The inside view only makes sense erect.
   if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
   if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
+  if (num(p.fore)) s.penis.fore = clamp(p.fore, [0, 1]);
   if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
   if (num(p.depth)) s.penis.depth = clamp(p.depth, DEPTH_LIMITS);
   const sh = (p.shape ?? {}) as Partial<PairShape>;
