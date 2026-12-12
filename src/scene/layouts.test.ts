@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 
 const size = (length: number, girth = 12): Size => {
   const reach = (girth / (2 * Math.PI)) * 1.16;
-  return { length, girth, reach, half: reach, below: reach, above: reach, sacH: 5, sacD: 1.4 };
+  return { length, girth, reach, over: 0, half: reach, below: reach, above: reach, sacH: 5, sacD: 1.4 };
 };
 
 describe('inside view layout', () => {
@@ -94,5 +94,53 @@ describe('own view layout', () => {
     const l = computeLayout('own', size(9.6), size(13), false, -75);
     const tip = l.poses[0].base.clone().addScaledVector(l.poses[0].dir, 9.6);
     expect(tip.y).toBeGreaterThan(3);
+  });
+});
+
+describe('a foreskin that reaches beyond the tip', () => {
+  const covered = (length: number, over: number): Size => ({ ...size(length), over });
+  const end = (l: ReturnType<typeof computeLayout>, i: 0 | 1, s: Size) => l.poses[i].base.clone().addScaledVector(l.poses[i].dir, s.length + s.over);
+
+  it('keeps the two apart, tip to tip, and each measured to the tip of its head', () => {
+    const a = covered(9.6, 1.1);
+    const b = covered(9.2, 0.9);
+    const l = computeLayout('tips', a, b);
+    // The ends of the two foreskins nearly touch, and never cross.
+    expect(end(l, 1, b).x - end(l, 0, a).x).toBeCloseTo(0.24, 6);
+    // The heads are that much further apart.
+    const headA = l.poses[0].base.x + a.length;
+    const headB = l.poses[1].base.x - b.length;
+    expect(headB - headA).toBeCloseTo(0.24 + 1.1 + 0.9, 6);
+  });
+
+  it('leaves the tip-to-tip view as it was when there is none', () => {
+    const l = computeLayout('tips', size(14), size(13.12));
+    expect(l.poses[0].base.x).toBeCloseTo(-14 - 0.12, 9);
+    expect(l.poses[1].base.x).toBeCloseTo(13.12 + 0.12, 9);
+  });
+
+  it('is kept in frame in every view that stands or lies the models whole', () => {
+    const a = covered(9.6, 1.1);
+    const b = covered(9.2, 0.9);
+    for (const hanging of [false, true]) {
+      for (const view of ['side', 'stack', 'tips', 'overlay'] as const) {
+        const l = computeLayout(view, a, b, hanging);
+        const lo = [l.box.cx - l.box.w / 2, l.box.cy - l.box.h / 2];
+        const hi = [l.box.cx + l.box.w / 2, l.box.cy + l.box.h / 2];
+        ([0, 1] as const).forEach((i) => {
+          const p = end(l, i, i === 0 ? a : b);
+          expect(p.x).toBeGreaterThan(lo[0]);
+          expect(p.x).toBeLessThan(hi[0]);
+          expect(p.y).toBeGreaterThan(lo[1]);
+          expect(p.y).toBeLessThan(hi[1]);
+        });
+      }
+    }
+  });
+
+  it('hangs clear of the floor', () => {
+    const a = covered(9.6, 1.1);
+    const l = computeLayout('side', a, covered(9.2, 0.9), true);
+    expect(end(l, 0, a).y).toBeGreaterThan(1);
   });
 });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Body, reach } from './body';
+import { Body, overhang, reach } from './body';
 import { Canal, shellMaterial } from './canal';
 import { SUB_DT, substep } from './chain';
 import type { Guides } from './guides';
@@ -28,6 +28,8 @@ export interface PairData {
   firmness: Firmness;
   /** Circumcised or not; applies to both models so the comparison is like for like. */
   cut: boolean;
+  /** How far the foreskin is drawn back, 0 covering the head to 1 behind it. Both models, and only if they have one. */
+  fore: number;
   unit: Unit;
   view: ViewId;
   tone: string;
@@ -87,18 +89,18 @@ export class PairExhibit implements Exhibit {
   private layout: Layout | null = null;
   private rise: Rise | null = null;
   private riseT = 0;
-  private readonly shown = { ul: 0, ug: 0, rl: 0, rg: 0 };
+  private readonly shown = { ul: 0, ug: 0, rl: 0, rg: 0, fore: 0 };
   private first = true;
   private acc = 0;
 
   constructor(private readonly kit: Kit) {
     // Shaft, then head: the head is smoother and catches more light.
-    this.skins = [kit.skin(0.52, 0.08, 0.7), kit.skin(0.38, 0.26, 0.16)];
+    this.skins = [kit.skin(0.54, 0.06, 0.9), kit.skin(0.44, 0.14, 0.22)];
     // Looser, more wrinkled skin.
     this.sacSkin = kit.skin(0.6, 0.03, 1.5);
     this.sleeves = [shellMaterial(1, 2.2), shellMaterial(0.42, 1.5)];
-    const rig = (): Rig => {
-      const body = new Body(this.skins);
+    const rig = (mirror: boolean): Rig => {
+      const body = new Body(this.skins, mirror);
       const sac = new Sac(this.sacSkin);
       const canal = new Canal(this.sleeves[0], this.sleeves[1]);
       const paint = new THREE.MeshStandardMaterial({ roughness: 0.5 });
@@ -129,7 +131,7 @@ export class PairExhibit implements Exhibit {
         front: null,
       };
     };
-    this.rigs = [rig(), rig()];
+    this.rigs = [rig(false), rig(true)];
     this.rigs[0].body.chain.floorY = this.rigs[1].body.chain.floorY = 0;
     this.slices = [new Slice(kit.bump), new Slice(kit.bump)];
     for (const s of this.slices) {
@@ -161,6 +163,7 @@ export class PairExhibit implements Exhibit {
       this.shown.ug = data.user.girth;
       this.shown.rl = data.ref.length;
       this.shown.rg = data.ref.girth;
+      this.shown.fore = this.foreGoal();
     }
     this.arrange();
     this.onChange?.();
@@ -195,12 +198,19 @@ export class PairExhibit implements Exhibit {
     if (this.layout && this.data) this.layout.draw(guides, this.data.unit);
   }
 
-  private size(length: number, girth: number, firmness: Firmness, slice: Slice): Size {
+  /** How far back the foreskin should be shown. Inside the canal it is always drawn back: that is what happens. */
+  private foreGoal(): number {
+    const d = this.data!;
+    return d.view === 'inside' ? 1 : d.fore;
+  }
+
+  private size(length: number, girth: number, firmness: Firmness, slice: Slice, fore = this.shown.fore): Size {
     const sac = sacSize(girth);
     return {
       length,
       girth,
       reach: reach(girth, firmness),
+      over: overhang(length, girth, firmness, this.data!.cut, fore),
       half: slice.half,
       below: slice.below,
       above: slice.above,
@@ -219,8 +229,8 @@ export class PairExhibit implements Exhibit {
     if (rising) {
       // One model, seen from the side, changing between the two sets of numbers.
       this.rise = riseLayout(
-        this.size(d.rise.soft.length, d.rise.soft.girth, 'flaccid', this.slices[0]),
-        this.size(d.rise.hard.length, d.rise.hard.girth, 'erect', this.slices[0]),
+        this.size(d.rise.soft.length, d.rise.soft.girth, 'flaccid', this.slices[0], d.fore),
+        this.size(d.rise.hard.length, d.rise.hard.girth, 'erect', this.slices[0], d.fore),
       );
       this.layout = this.rise.frame;
       this.applyRise();
@@ -228,8 +238,8 @@ export class PairExhibit implements Exhibit {
       this.rise = null;
       // One view shows the person's own model twice.
       const twin = d.view === 'own';
-      this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper);
-      this.rigs[1].body.setShape(twin ? s.ul : s.rl, twin ? s.ug : s.rg, d.firmness, d.cut, twin ? d.shape.taper : 0);
+      this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper, undefined, s.fore);
+      this.rigs[1].body.setShape(twin ? s.ul : s.rl, twin ? s.ug : s.rg, d.firmness, d.cut, twin ? d.shape.taper : 0, undefined, s.fore);
       this.rigs[0].sac.setShape(s.ug);
       this.rigs[1].sac.setShape(twin ? s.ug : s.rg);
       this.slices[0].setShape(s.ug, d.firmness);
@@ -310,7 +320,7 @@ export class PairExhibit implements Exhibit {
     const t = this.riseT;
     const r = this.rigs[0];
     const girth = lerp(d.rise.soft.girth, d.rise.hard.girth, t);
-    r.body.setShape(lerp(d.rise.soft.length, d.rise.hard.length, t), girth, t > 0.5 ? 'erect' : 'flaccid', d.cut, d.shape.taper, t);
+    r.body.setShape(lerp(d.rise.soft.length, d.rise.hard.length, t), girth, t > 0.5 ? 'erect' : 'flaccid', d.cut, d.shape.taper, t, d.fore);
     r.sac.setShape(girth);
     const pose = rise.pose(t);
     // It follows the control directly; the chain behind it supplies the lag.
@@ -409,8 +419,9 @@ export class PairExhibit implements Exhibit {
         ug: glide(s.ug, d.user.girth),
         rl: glide(s.rl, d.ref.length),
         rg: glide(s.rg, d.ref.girth),
+        fore: glide(s.fore, this.foreGoal()),
       };
-      if (next.ul !== s.ul || next.ug !== s.ug || next.rl !== s.rl || next.rg !== s.rg) {
+      if (next.ul !== s.ul || next.ug !== s.ug || next.rl !== s.rl || next.rg !== s.rg || next.fore !== s.fore) {
         Object.assign(s, next);
         this.arrange();
         busy = true;

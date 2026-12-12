@@ -24,6 +24,8 @@ export interface Size {
   girth: number;
   /** Widest radius of the model. */
   reach: number;
+  /** How far a foreskin reaches beyond the tip of the head. Length is measured to the tip of the head, so this is extra. */
+  over: number;
   /** Cross-section extents, for the cut view. */
   half: number;
   below: number;
@@ -99,6 +101,8 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
 
   const maxL = Math.max(a.length, b.length);
   const maxR = Math.max(a.reach, b.reach);
+  // The furthest either reaches from its base, with whatever foreskin lies beyond the tip.
+  const maxEnd = Math.max(a.length + a.over, b.length + b.over);
   const rulerLength = Math.ceil(maxL + 0.4) + 0.01;
 
   // The scrotum hangs from a point a little way along the underside of the base (see pair.ts).
@@ -110,7 +114,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
     // Hanging from a rail, bases level at the top. The scrotum hangs behind.
     const over = view === 'overlay';
     const s = over ? 0 : Math.max(maxR + 1.35, Math.max(a.sacD, b.sacD) * 1.5 + 0.9);
-    const y0 = Math.max(maxL + 1.6, Math.max(a.sacH + 0.55 * a.sacD, b.sacH + 0.55 * b.sacD) + 0.9);
+    const y0 = Math.max(maxEnd + 1.6, Math.max(a.sacH + 0.55 * a.sacD, b.sacH + 0.55 * b.sacD) + 0.9);
     const down = v(0, -1);
     const under = v(0, 0, -1);
     const h = y0 + 1.8;
@@ -150,7 +154,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
     const up = v(0, 1);
     const cross = v(1, 0);
     const under = v(0, 0, 1);
-    const h = maxL + 2 + lift;
+    const h = maxEnd + 2 + lift;
     return {
       poses: [
         { base: v(-s, y0), dir: up, under },
@@ -188,7 +192,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
         { base: v(x0, yb), dir, under },
       ],
       slices: null,
-      box: { cx: 0, cy: h / 2, w: maxL + 3, h },
+      box: { cx: (maxEnd - maxL) / 2, cy: h / 2, w: maxEnd + 3, h },
       padX: 0,
       azimuth: 0.16,
       polar: 1.47,
@@ -254,36 +258,46 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
   }
 
   if (view === 'tips') {
+    // The two nearly touch. Each is measured to the tip of its head, so a foreskin that reaches
+    // beyond it pushes the two heads apart by that much, and each side's scale starts at its own head.
     const gap = 0.24;
+    const ta = -(gap / 2 + a.over);
+    const tb = gap / 2 + b.over;
     const y = Math.max(hang(a), hang(b)) + 1.9;
     const under = v(0, -1);
     const dimY = maxR + 0.9;
     const h = y + maxR + 2.2;
+    const apart = tb - ta > 0.6;
     return {
       poses: [
-        { base: v(-a.length - gap / 2, y), dir: v(1, 0), under },
-        { base: v(b.length + gap / 2, y), dir: v(-1, 0), under },
+        { base: v(ta - a.length, y), dir: v(1, 0), under },
+        { base: v(tb + b.length, y), dir: v(-1, 0), under },
       ],
       slices: null,
-      box: { cx: (b.length - a.length) / 2, cy: h / 2, w: a.length + b.length + 2.4, h },
+      box: { cx: (tb + b.length + ta - a.length) / 2, cy: h / 2, w: a.length + b.length + (tb - ta) + 2.16, h },
       padX: 0,
       azimuth: 0.12,
       polar: 1.47,
       ghost: false,
       collide: true,
       stand: 0,
-      focus: [-a.length / 2, y],
+      focus: [ta - a.length / 2, y],
       draw(g, unit) {
-        g.ruler(
-          v(0, 0.95),
-          v(1, 0),
-          v(0, -1),
-          Math.ceil(b.length + 0.4) + 0.01,
-          unit,
-          Math.ceil(a.length + 0.4) + 0.01,
-        );
-        g.dimension(v(-a.length - gap / 2, y), v(-gap / 2, y), v(0, dimY), len(a.length, unit), 'you');
-        g.dimension(v(gap / 2, y), v(b.length + gap / 2, y), v(0, dimY), len(b.length, unit), 'ref');
+        if (apart) {
+          g.ruler(v(ta, 0.95), v(-1, 0), v(0, -1), Math.ceil(a.length + 0.4) + 0.01, unit);
+          g.ruler(v(tb, 0.95), v(1, 0), v(0, -1), Math.ceil(b.length + 0.4) + 0.01, unit);
+        } else {
+          g.ruler(
+            v(0, 0.95),
+            v(1, 0),
+            v(0, -1),
+            Math.ceil(b.length + 0.4) + 0.01,
+            unit,
+            Math.ceil(a.length + 0.4) + 0.01,
+          );
+        }
+        g.dimension(v(ta - a.length, y), v(ta, y), v(0, dimY), len(a.length, unit), 'you');
+        g.dimension(v(tb, y), v(tb + b.length, y), v(0, dimY), len(b.length, unit), 'ref');
       },
     };
   }
@@ -293,7 +307,7 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
     const base = v(0, y0);
     const dir = v(0, 1);
     const under = v(0, 0, 1);
-    const h = maxL + 2 + lift;
+    const h = maxEnd + 2 + lift;
     return {
       poses: [
         { base, dir, under },
@@ -363,7 +377,7 @@ export interface Rise {
  * on the left, going from hanging down to standing up as it grows.
  */
 export function riseLayout(soft: Size, hard: Size): Rise {
-  const drop = Math.max(soft.length + 0.6, 0.52 * hard.reach + hard.sacH, 0.52 * soft.reach + soft.sacH) + 1.2;
+  const drop = Math.max(soft.length + soft.over + 0.6, 0.52 * hard.reach + hard.sacH, 0.52 * soft.reach + soft.sacH) + 1.2;
   const x0 = -hard.length / 2;
   const y0 = drop;
   const ease = (t: number) => t * t * (3 - 2 * t);
@@ -371,14 +385,14 @@ export function riseLayout(soft: Size, hard: Size): Rise {
     const a = RISE_DOWN + (RISE_UP - RISE_DOWN) * ease(t);
     return { base: v(x0, y0), dir: v(Math.cos(a), Math.sin(a)), under: v(Math.sin(a), -Math.cos(a)), front: v(1, 0) };
   };
-  const top = y0 + hard.length * Math.sin(RISE_UP) + hard.reach + 1.6;
+  const top = y0 + (hard.length + hard.over) * Math.sin(RISE_UP) + hard.reach + 1.6;
   return {
     pose,
     droop: (t) => 0.3 * (1 - ease(t)),
     frame: {
       poses: [pose(0), pose(0)],
       slices: null,
-      box: { cx: 0.4, cy: top / 2, w: hard.length + 4, h: top },
+      box: { cx: 0.4 + hard.over / 2, cy: top / 2, w: hard.length + hard.over + 4, h: top },
       padX: 0,
       azimuth: 0.1,
       polar: 1.47,
@@ -417,9 +431,12 @@ function ownLayout(a: Size, angle: number): Layout {
   const R = a.girth / (2 * Math.PI);
   const rise = (L / 2) * Math.sin(rad);
   const plate = 2 * (a.reach * 1.22 + 0.55) - 1.15 * R;
-  const around = L / 2 + a.reach + 0.6;
-  const below = Math.max(Math.abs(rise) + a.reach, rise + 0.6 * R + a.sacH, shows + 2 * a.sacD + 0.8) + 0.5;
-  const above = Math.max(Math.abs(rise) + a.reach, plate - rise, shows + a.reach) + 0.5;
+  const around = L / 2 + a.over + a.reach + 0.6;
+  // A foreskin beyond the tip carries on the way the shaft points, in both pictures.
+  const tipDown = Math.max(0, -Math.sin(rad)) * a.over;
+  const tipUp = Math.max(0, Math.sin(rad)) * a.over;
+  const below = Math.max(Math.abs(rise) + a.reach + tipDown, rise + 0.6 * R + a.sacH, shows + 2 * a.sacD + 0.8) + 0.5;
+  const above = Math.max(Math.abs(rise) + a.reach + tipUp, plate - rise, shows + a.reach + a.over) + 0.5;
   const X = around + 0.9;
   const foot = 1.2;
   const cy = foot + 1.0 + below;

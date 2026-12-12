@@ -64,7 +64,7 @@ export class PenisMode implements Mode {
 
   private root!: HTMLElement;
   private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
-  private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide; depth: Slide };
+  private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide; depth: Slide; fore: Slide };
   private saved!: SavedCard;
 
   /** The play control for the flaccid-to-erect view, which sits over the models. */
@@ -204,6 +204,9 @@ export class PenisMode implements Mode {
         <div class="seg" role="group" aria-label="Circumcision" data-cut>
           <button type="button" data-v="cut">Circumcised</button>
           <button type="button" data-v="uncut">Uncircumcised</button>
+        </div>
+        <div class="slides" data-fore hidden>
+          <p class="fine">Length is measured to the tip of the head, not to the end of the foreskin.</p>
         </div>
         <details class="more">
           <summary>Your shape</summary>
@@ -379,6 +382,17 @@ export class PenisMode implements Mode {
         say: (v) => (v === 0 ? t('even') : v > 0 ? t`tip ${Math.round(Math.abs(v) * 14)}% thicker` : t`base ${Math.round(Math.abs(v) * 14)}% thicker`),
         onInput: setShape('taper'),
       }),
+      fore: new Slide({
+        id: 'p-fore',
+        label: 'Foreskin',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        left: 'covering',
+        right: 'drawn back',
+        say: (v) => (v <= 0 ? t('covers the head') : v >= 1 ? t('drawn right back') : t`${Math.round(v * 100)}% drawn back`),
+        onInput: (v) => this.app.update((st) => (st.penis.fore = v)),
+      }),
       depth: new Slide({
         id: 'p-depth',
         label: 'Depth to compare with',
@@ -403,6 +417,7 @@ export class PenisMode implements Mode {
       }),
     };
     this.q('[data-slides]').append(this.slides.curve.el, this.slides.side.el, this.slides.taper.el);
+    this.q('[data-fore]').prepend(this.slides.fore.el);
     this.q('[data-own-slide]').append(this.slides.angle.el);
     this.q('[data-in-depth]').append(this.slides.depth.el);
     this.q('[data-in-reset]').addEventListener('click', () => this.app.update((st) => (st.penis.depth = null)));
@@ -469,6 +484,8 @@ export class PenisMode implements Mode {
     mark(this.q('[data-firmness]'), s.firmness);
     mark(this.q('[data-compare]'), s.compare);
     mark(this.q('[data-cut]'), s.cut ? 'cut' : 'uncut');
+    this.q('[data-fore]').hidden = s.cut;
+    this.slides.fore.update(s.fore);
     this.q('[data-example]').hidden = s.edited;
     this.q('[data-custom]').hidden = !custom;
     this.q('[data-custom-note]').hidden = !custom;
@@ -583,6 +600,7 @@ export class PenisMode implements Mode {
       shape: s.shape,
       firmness: s.firmness,
       cut: s.cut,
+      fore: s.fore,
       unit: u,
       view: s.view,
       tone: this.app.state.tone,
