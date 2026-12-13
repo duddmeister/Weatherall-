@@ -237,11 +237,14 @@ Things worth knowing about the numbers:
   and 5 in round is 1.59 in. The models are exact in this: the mesh is 10.160 cm round at
   mid-shaft for a 4 in girth and 12.700 cm for 5 in, and at real size the two are drawn 3.3 cm
   and 4.1 cm wide. The difference card says the two widths in words.
-- **The scrotum is the same size whatever the girth**, since testes do not grow with it: two
-  testes side by side in a pouch about 5.5 cm wide, drawn up under an erection and hanging about
-  a centimetre lower when soft. Each is sized from ultrasound of 408 men seen for infertility
-  (Sakamoto 2008: 3.9 cm long, 2.6 cm wide, 1.8 cm deep on average, a group that runs a little
-  small) with an allowance for what lies round it; the allowance is the model's own.
+- **The scrotum is drawn in proportion to the penis above it**: life size under one of average
+  size, bigger and smaller in step with it (mostly with girth, a little with length), so that a
+  model looks all of a piece. That is for the look of the models. In life the size of the testes
+  is not tied to the size of the penis. At the average it is two testes side by side in a pouch
+  about 5.5 cm wide, each sized from ultrasound of 408 men seen for infertility (Sakamoto 2008:
+  3.9 cm long, 2.6 cm wide, 1.8 cm deep on average, a group that runs a little small) with an
+  allowance for what lies round it; the allowance is the model's own. It hangs from the
+  underside at the very base, drawn up under an erection and about a centimetre lower when soft.
 - **Girth is not measured stretched**, so the flaccid girth is used for that state.
 - **Length is to the tip of the head, not the foreskin.** An uncircumcised model's foreskin
   covers the head and ends in a gathered tip that reaches a little past it, longer when soft

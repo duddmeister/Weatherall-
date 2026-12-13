@@ -4,7 +4,7 @@ import { Canal, shellMaterial } from './canal';
 import { SUB_DT, substep } from './chain';
 import type { Guides } from './guides';
 import { computeLayout, MOUNT, riseLayout, type Layout, type Rise, type Size, type ViewId } from './layouts';
-import { Sac, sacSize, slackOf } from './sac';
+import { Sac, sacScale, sacSize, slackOf } from './sac';
 import { Slice } from './slice';
 import type { Drag, Exhibit, Frame, Kit } from './stage';
 import type { Firmness } from '../data/studies';
@@ -228,7 +228,7 @@ export class PairExhibit implements Exhibit {
   }
 
   private size(length: number, girth: number, firmness: Firmness, slice: Slice, cut: boolean, fore = this.shown.fore): Size {
-    const sac = sacSize(girth, firmness);
+    const sac = sacSize(length, girth, firmness);
     return {
       length,
       girth,
@@ -262,13 +262,13 @@ export class PairExhibit implements Exhibit {
       // One view shows the person's own model twice.
       const twin = d.view === 'own';
       this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper, undefined, s.fore);
-      this.rigs[0].sac.setShape(s.ug, slackOf(d.firmness));
+      this.rigs[0].sac.setShape(s.ug, slackOf(d.firmness), sacScale(s.ul, s.ug, d.firmness));
       this.slices[0].setShape(s.ug, d.firmness);
       s.refs.forEach((r, i) => {
         const mine = twin && i === 0;
         const rig = this.rigs[i + 1];
         rig.body.setShape(mine ? s.ul : r.l, mine ? s.ug : r.g, d.firmness, mine ? d.cut : d.refs[i].cut, mine ? d.shape.taper : 0, undefined, s.fore);
-        rig.sac.setShape(mine ? s.ug : r.g, slackOf(d.firmness));
+        rig.sac.setShape(mine ? s.ug : r.g, slackOf(d.firmness), sacScale(mine ? s.ul : r.l, mine ? s.ug : r.g, d.firmness));
         this.slices[i + 1].setShape(r.g, d.firmness);
       });
       this.layout = computeLayout(
@@ -365,8 +365,9 @@ export class PairExhibit implements Exhibit {
     const r = this.rigs[0];
     const girth = lerp(d.rise.soft.girth, d.rise.hard.girth, t);
     r.body.setShape(lerp(d.rise.soft.length, d.rise.hard.length, t), girth, t > 0.5 ? 'erect' : 'flaccid', d.cut, d.shape.taper, t, d.fore);
-    // It draws up as the erection comes.
-    r.sac.setShape(girth, 1 - t);
+    // It draws up as the erection comes. It is the same man throughout, so its size holds steady between the two ends.
+    const size = lerp(sacScale(d.rise.soft.length, d.rise.soft.girth, 'flaccid'), sacScale(d.rise.hard.length, d.rise.hard.girth, 'erect'), t);
+    r.sac.setShape(girth, 1 - t, size);
     const pose = rise.pose(t);
     // It follows the control directly; the chain behind it supplies the lag.
     r.goalBase.copy(pose.base);
@@ -418,7 +419,8 @@ export class PairExhibit implements Exhibit {
       // open, and that is where the scrotum hangs: under an erection, and behind a penis that hangs down in
       // front of it. As the shaft lifts, the scrotum is left where it was and comes into view beneath it.
       const hanging = Math.min(1, Math.max(0, (-dir.y - 0.1) / 0.8));
-      r.sac.setAnchor(tmp.copy(r.base).add(tmp2.set(lerp(0.75, -1.15, hanging) * r.sac.halfDepth, -0.6 * radius, 0)));
+      // Under an erection it hangs from the very root, its back against the body.
+      r.sac.setAnchor(tmp.copy(r.base).add(tmp2.set(lerp(r.sac.behind + 0.15, -1.15 * r.sac.halfDepth, hanging), -0.6 * radius, 0)));
       r.mount.position.copy(r.base).add(tmp2.set(-r.mount.scale.y / 2, r.mount.scale.x - 1.15 * radius, 0));
       r.mount.quaternion.copy(SIDEWAYS);
       r.post.scale.setScalar(0.0001);
@@ -431,8 +433,11 @@ export class PairExhibit implements Exhibit {
       r.post.scale.setScalar(0.0001);
       return;
     }
-    // The scrotum hangs from the underside, a little way along from the base.
-    r.sac.setAnchor(tmp.copy(r.base).addScaledVector(under, 0.6 * radius).addScaledVector(dir, 0.55 * r.sac.halfDepth));
+    // The scrotum hangs from the underside at the very base. Standing or hanging, its neck ends a hair inside
+    // the end of the shaft. Lying down, the base is fixed to a plate, so it sits as near that as its own depth allows.
+    const upright = Math.min(1, Math.max(0, (Math.abs(dir.y) - 0.5) / 0.4));
+    const along = lerp(r.sac.behind + 0.15, 0.2 * r.sac.halfDepth, upright * upright * (3 - 2 * upright));
+    r.sac.setAnchor(tmp.copy(r.base).addScaledVector(under, 0.6 * radius).addScaledVector(dir, along));
 
     // The disc sits at the far end of the post; with no post it is the plate the base is fixed to.
     // A ghosted model's disc sits just under the solid one's, so the two never fight for the same surface.
