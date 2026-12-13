@@ -57,6 +57,7 @@
       </section>
 
       <main class="panel" id="panel">
+        <div class="tabs" id="tabs" role="tablist" aria-label="Sections"></div>
         <div class="update" id="update" role="status" hidden>
           <span id="update-text"></span>
           <button type="button" id="update-action" hidden></button>
@@ -66,10 +67,6 @@
         <section class="card" aria-labelledby="h-look">
           <h2 id="h-look">Models</h2>
           <div class="look">
-            <div class="look-row">
-              <span id="tone-label">Skin tone</span>
-              <div class="tones" role="group" aria-labelledby="tone-label" id="tones"></div>
-            </div>
             <label class="look-row switch">
               <span>Rulers and dimensions</span>
               <input type="checkbox" id="guides" />
@@ -153,7 +150,8 @@
           <ol id="sources" class="sources"></ol>
         </section>
 
-        <footer class="foot">
+        <footer class="foot" id="about">
+          <span class="tab-name" hidden>About</span>
           <p>
             <b>Private by design.</b> Everything is worked out on this device and your numbers are kept
             only on it.

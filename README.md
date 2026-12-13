@@ -43,9 +43,12 @@ only thing stored is your own numbers in that browser's or app's local storage.
   one reason a man's own can look smaller to him than other people's.
 - **Real size.** Match a bank card to the screen once and the models can be shown at their true
   physical size.
-- **Room to read, and room to look.** On a phone the models shrink to a strip while the cards
-  are scrolled down and come back when they are scrolled up or the strip is touched. A button
-  gives the models the whole screen.
+- **One section at a time.** Everything under the models is on tabs (You, Compare, Difference,
+  Percentile and so on), so there is no long page to scroll through. Each mode remembers the tab
+  it was left on.
+- **Room to read, and room to look.** On a phone the models shrink to a strip while a section
+  is scrolled down and come back when it is scrolled up, the strip is touched or another tab is
+  chosen. A button gives the models the whole screen.
 - **Objects for scale.** A battery, tennis ball, bank card, drinks can, phone or wine bottle can
   stand beside the models.
 - **Differences**, absolute and as a percentage, including volume, and **percentiles** for both
@@ -78,7 +81,10 @@ only thing stored is your own numbers in that browser's or app's local storage.
   phone's language when it has it, and the choice can be changed under Models.
 - **Touchable models**: drag to bend or move them and let go to watch them spring back, tap to knock
   them, drag the background to orbit, pinch or scroll to zoom, double-tap to reset.
-- **cm or inches**, six skin tones, light and dark.
+- **A skin tone for each model.** Six to choose from: yours on the You tab, the comparison's on
+  the Compare tab, and one on each further comparison. A model that has not been given one
+  takes yours.
+- **cm or inches**, light and dark.
 
 The camera has no perspective on purpose, so a model nearer the viewer never looks bigger than it
 is. That is also what makes real size exact.

@@ -22,8 +22,8 @@ export interface PairShape {
 
 export interface PairData {
   user: { length: number; girth: number };
-  /** What it is compared against, the main one first: one to six. Each is circumcised or not in its own right. */
-  refs: { length: number; girth: number; cut: boolean }[];
+  /** What it is compared against, the main one first: one to six. Each is circumcised or not, and has a skin tone, in its own right. */
+  refs: { length: number; girth: number; cut: boolean; tone: string }[];
   /** Applies to the user's model only; the others stay plain. */
   shape: PairShape;
   firmness: Firmness;
@@ -66,6 +66,8 @@ interface Rig {
   front: THREE.Vector3 | null;
   /** Not yet shown in the view in use: when it is, it starts in its place. */
   fresh: boolean;
+  /** The skin tone it was last given. */
+  tone: string;
 }
 
 const RAD = Math.PI / 180;
@@ -89,7 +91,6 @@ export class PairExhibit implements Exhibit {
   private readonly sleeves: [THREE.ShaderMaterial, THREE.ShaderMaterial];
   /** The bar the models hang from when they hang. */
   private readonly rail: THREE.Mesh;
-  private readonly capPaint = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide });
   private data: PairData | null = null;
   private colors = { you: '#257de0', refs: ['#f47230'] };
   private layout: Layout | null = null;
@@ -126,7 +127,8 @@ export class PairExhibit implements Exhibit {
       const mount = new THREE.Mesh(this.kit.disc, paint);
       const post = new THREE.Mesh(this.kit.disc, paint);
       mount.castShadow = post.castShadow = true;
-      const cap = new THREE.Mesh(CAP, this.capPaint);
+      // The flat end where a model is cut off at the body: its own, since each has its own skin tone.
+      const cap = new THREE.Mesh(CAP, new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }));
       cap.visible = false;
       const group = new THREE.Group();
       group.add(body.mesh, sac.mesh, mount, post, canal.group, cap);
@@ -135,11 +137,6 @@ export class PairExhibit implements Exhibit {
       const slice = new Slice(this.kit.bump);
       slice.group.visible = false;
       this.root.add(slice.group);
-      if (this.data) {
-        body.setTone(this.data.tone);
-        sac.setTone(this.data.tone);
-        slice.setTone(this.data.tone);
-      }
       this.slices.push(slice);
       this.rigs.push({
         group,
@@ -159,26 +156,18 @@ export class PairExhibit implements Exhibit {
         goalQuat: new THREE.Quaternion(),
         front: null,
         fresh: true,
+        tone: '',
       });
     }
   }
 
   set(data: PairData): void {
-    const prev = this.data;
     this.data = data;
     this.ensure(1 + Math.max(1, data.refs.length));
     // A comparison that has just been added appears at its size; only a change to one glides.
     const drawn = this.shown.refs;
     while (drawn.length < data.refs.length) drawn.push({ l: data.refs[drawn.length].length, g: data.refs[drawn.length].girth });
     drawn.length = data.refs.length;
-    if (!prev || prev.tone !== data.tone) {
-      for (const r of this.rigs) {
-        r.body.setTone(data.tone);
-        r.sac.setTone(data.tone);
-      }
-      for (const s of this.slices) s.setTone(data.tone);
-      this.capPaint.color.set(data.tone).multiplyScalar(0.86);
-    }
     this.viewKey = data.view;
     if (this.first) {
       this.shown.ul = data.user.length;
@@ -284,6 +273,16 @@ export class PairExhibit implements Exhibit {
       );
     }
     const layout = this.layout;
+    // Each model in its own skin tone: the person's own, and in the view that shows it twice, the second too.
+    this.rigs.forEach((r, i) => {
+      const tone = i === 0 || (layout.twin && i === 1) ? d.tone : (d.refs[i - 1]?.tone ?? d.tone);
+      if (tone === r.tone) return;
+      r.tone = tone;
+      r.body.setTone(tone);
+      r.sac.setTone(tone);
+      this.slices[i].setTone(tone);
+      (r.cap.material as THREE.MeshStandardMaterial).color.set(tone).multiplyScalar(0.86);
+    });
     // Some views show every comparison, some the first only, some none.
     this.live = this.rigs.slice(0, rising ? 1 : layout.poses.length);
 

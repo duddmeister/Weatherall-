@@ -209,7 +209,7 @@
  "Paste a code here, or take a picture of the square code shown on the other phone.": "Füge hier einen Code ein oder fotografiere den quadratischen Code, den das andere Handy anzeigt.",
  "Pause": "Pause",
  "Penis": "Penis",
- "Percentiles further down still come from a study:": "Die Perzentile weiter unten stammen weiterhin aus einer Studie:",
+ "Percentiles, on their own tab, still come from a study:": "Die Perzentile, auf ihrem eigenen Tab, stammen weiterhin aus einer Studie:",
  "Phone, 6.1 in screen": "Handy, Display 6,1 in",
  "Pick the size you wear to check it against your measurements.": "Wähle die Größe, die du trägst, um sie mit deinen Maßen abzugleichen.",
  "Play": "Abspielen",
@@ -587,5 +587,9 @@
  "Whether the comparison is shown circumcised": "Ob der Vergleich beschnitten gezeigt wird",
  "Your own numbers": "Deine eigenen Zahlen",
  "under-bust / bust, {0}": "Unterbrust / Brust, {0}",
- "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "Der Umfang ist die Strecke rundherum. Von Seite zu Seite sind das etwa {0} bei dir und {1} beim Vergleich; deshalb wirkt ein Unterschied im Umfang kleiner als seine Zahl."
+ "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "Der Umfang ist die Strecke rundherum. Von Seite zu Seite sind das etwa {0} bei dir und {1} beim Vergleich; deshalb wirkt ein Unterschied im Umfang kleiner als seine Zahl.",
+ "Difference": "Unterschied",
+ "Percentile": "Perzentil",
+ "About": "Über",
+ "Sections": "Abschnitte"
 }

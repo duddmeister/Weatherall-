@@ -32,6 +32,7 @@ import {
   renderPercentiles,
   SavedCard,
   Slide,
+  TonePicker,
   studyMeta,
   SizeField,
 } from '../ui/kit';
@@ -64,6 +65,7 @@ interface Versus {
   name: string;
   m: Measurement;
   cut: boolean;
+  tone: string;
 }
 
 export class PenisMode implements Mode {
@@ -77,6 +79,7 @@ export class PenisMode implements Mode {
   private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide; depth: Slide; fore: Slide };
   private saved!: SavedCard;
   private extras!: ExtrasList;
+  private tones!: { mine: TonePicker; ref: TonePicker };
 
   /** The play control for the flaccid-to-erect view, which sits over the models. */
   private readonly scrub = {
@@ -143,9 +146,10 @@ export class PenisMode implements Mode {
 
   /** What one of the further comparisons comes to in the state in use. */
   private extra(e: PenisExtra): Versus {
-    if (e.kind === 'custom') return { name: e.label ?? t('Custom size'), m: e.sizes[this.s.firmness], cut: e.cut };
+    const tone = e.tone ?? this.app.state.tone;
+    if (e.kind === 'custom') return { name: e.label ?? t('Custom size'), m: e.sizes[this.s.firmness], cut: e.cut, tone };
     const ref = resolveReference(e.study, this.s.firmness);
-    return { name: t`${ref.study.label} average`, m: { length: ref.length.mean, girth: ref.girth.mean }, cut: e.cut };
+    return { name: t`${ref.study.label} average`, m: { length: ref.length.mean, girth: ref.girth.mean }, cut: e.cut, tone };
   }
 
   /** Everything the person's own is being compared against, the main one first. */
@@ -153,7 +157,7 @@ export class PenisMode implements Mode {
     const s = this.s;
     const ref = this.reference();
     const name = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
-    return [{ name, m: this.target(ref), cut: s.refCut }, ...s.extras.map((e) => this.extra(e))];
+    return [{ name, m: this.target(ref), cut: s.refCut, tone: s.refTone ?? this.app.state.tone }, ...s.extras.map((e) => this.extra(e))];
   }
 
   /** How many of them the view in use shows: all, the first, or none. */
@@ -233,6 +237,7 @@ export class PenisMode implements Mode {
     this.root = panel;
     panel.innerHTML = `
       <section class="card" aria-labelledby="p-measure">
+        <span class="tab-name" hidden>You</span>
         <div class="card-head">
           <h2 id="p-measure">Your measurements</h2>
           <span class="tag" data-example>Example values</span>
@@ -250,6 +255,7 @@ export class PenisMode implements Mode {
         <div class="slides" data-fore hidden>
           <p class="fine">Length is measured to the tip of the head, not to the end of the foreskin.</p>
         </div>
+        <div data-skin></div>
         <details class="more">
           <summary>Your shape</summary>
           <div class="slides" data-slides></div>
@@ -271,24 +277,27 @@ export class PenisMode implements Mode {
       </section>
 
       <section class="card" aria-labelledby="p-ref">
+        <span class="tab-name" hidden>Compare</span>
         <h2 id="p-ref">Compare against</h2>
         <div class="seg" role="group" aria-label="Compare against" data-compare>
           <button type="button" data-v="study">Study average</button>
           <button type="button" data-v="custom">Custom size</button>
         </div>
         <div class="fields" data-custom hidden></div>
-        <p class="note" data-custom-note hidden>Percentiles further down still come from a study:</p>
+        <p class="note" data-custom-note hidden>Percentiles, on their own tab, still come from a study:</p>
         <select data-study aria-label="Reference study"></select>
         <div class="study" data-meta></div>
         <div class="seg" role="group" aria-label="Whether the comparison is shown circumcised" data-ref-cut>
           <button type="button" data-v="cut">Circumcised</button>
           <button type="button" data-v="uncut">Uncircumcised</button>
         </div>
+        <div data-ref-skin></div>
         <p class="fine">How the model you compare against is drawn. It need not match yours, and it changes no numbers.</p>
         <div data-extras></div>
       </section>
 
       <section class="card" aria-labelledby="p-diff">
+        <span class="tab-name" hidden>Difference</span>
         <h2 id="p-diff">The difference</h2>
         <div class="cmp" data-cmp></div>
         <p class="fine" data-across></p>
@@ -297,12 +306,14 @@ export class PenisMode implements Mode {
       </section>
 
       <section class="card" aria-labelledby="p-pct">
+        <span class="tab-name" hidden>Percentile</span>
         <h2 id="p-pct">Where you fall</h2>
         <div class="pcts" data-pct></div>
         <button type="button" class="link" data-help>What do these numbers mean?</button>
       </section>
 
       <section class="card" aria-labelledby="p-in">
+        <span class="tab-name" hidden>Inside view</span>
         <h2 id="p-in">Inside an average vagina</h2>
         <div class="fit"><span class="fit-main" data-in-main></span><span class="fit-sub" data-in-sub></span></div>
         <p class="pct-line" data-in-line></p>
@@ -323,6 +334,7 @@ export class PenisMode implements Mode {
       </section>
 
       <section class="card" aria-labelledby="p-own">
+        <span class="tab-name" hidden>Your own view</span>
         <h2 id="p-own">From where you stand</h2>
         <dl class="study-figs" data-own></dl>
         <p class="pct-line" data-own-line></p>
@@ -528,7 +540,7 @@ export class PenisMode implements Mode {
           // Start on a study that is not already on show, if there is one left.
           const taken = new Set([p.compare === 'study' ? p.study : '', ...p.extras.filter((e) => e.kind === 'study').map((e) => e.study)]);
           const next = STUDIES.find((st) => !taken.has(st.id) && supports(st, p.firmness)) ?? STUDIES[0];
-          p.extras.push({ id: newId(), kind: 'study', study: next.id, sizes: structuredClone(p.custom), label: null, cut: p.refCut });
+          p.extras.push({ id: newId(), kind: 'study', study: next.id, sizes: structuredClone(p.custom), label: null, cut: p.refCut, tone: null });
         }),
       onRemove: (id) => this.app.update((s) => (s.penis.extras = s.penis.extras.filter((e) => e.id !== id))),
       onChoose: (id, choice) =>
@@ -562,14 +574,24 @@ export class PenisMode implements Mode {
           e.label = null;
         }),
       onCut: (id, cut) => change(id, (e) => (e.cut = cut)),
+      onTone: (id, tone) => change(id, (e) => (e.tone = tone)),
     });
     this.q('[data-extras]').append(this.extras.el);
+
+    // Each model has a skin tone of its own. One that has not been given one takes yours.
+    this.tones = {
+      mine: new TonePicker((tone) => this.app.update((s) => (s.tone = tone))),
+      ref: new TonePicker((tone) => this.app.update((s) => (s.penis.refTone = tone))),
+    };
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.penis.compare = v as Compare)));
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.penis.study = select.value)));
 
     // The cards are written in English: put them into the language in use, before anything is drawn into them.
     translateDom(panel);
+    // These are already in it: each swatch names itself by its place in the row.
+    this.q('[data-skin]').append(this.tones.mine.el);
+    this.q('[data-ref-skin]').append(this.tones.ref.el);
   }
 
   /** The rows of further comparisons, and the table that sets every comparison beside yours. */
@@ -592,7 +614,9 @@ export class PenisMode implements Mode {
     ];
     const rows: ExtraRow[] = s.extras.map((e, i) => {
       const x = versus[i + 1];
-      if (e.kind === 'study') return { id: e.id, choice: `study:${e.study}`, says: t`${len(x.m.length, u)} long, ${len(x.m.girth, u)} around`, cut: e.cut };
+      if (e.kind === 'study') {
+        return { id: e.id, choice: `study:${e.study}`, says: t`${len(x.m.length, u)} long, ${len(x.m.girth, u)} around`, cut: e.cut, tone: x.tone };
+      }
       return {
         id: e.id,
         choice: e.label ? 'kept' : 'custom',
@@ -602,6 +626,7 @@ export class PenisMode implements Mode {
           { key: 'girth', label: t('Girth'), value: x.m.girth, limits: limits.girth },
         ],
         cut: e.cut,
+        tone: x.tone,
       };
     });
     this.extras.update(rows, choices, u, s.extras.length < MOST_EXTRAS);
@@ -642,6 +667,8 @@ export class PenisMode implements Mode {
     mark(this.q('[data-cut]'), s.cut ? 'cut' : 'uncut');
     mark(this.q('[data-ref-cut]'), s.refCut ? 'cut' : 'uncut');
     const versus = this.versus();
+    this.tones.mine.update(this.app.state.tone);
+    this.tones.ref.update(versus[0].tone);
     // The foreskin control is for any model that has one, yours or not.
     this.q('[data-fore]').hidden = s.cut && versus.every((x) => x.cut);
     this.renderExtras(versus);
@@ -759,7 +786,7 @@ export class PenisMode implements Mode {
 
     this.exhibit?.set({
       user: me,
-      refs: versus.map((x) => ({ ...x.m, cut: x.cut })),
+      refs: versus.map((x) => ({ ...x.m, cut: x.cut, tone: x.tone })),
       shape: s.shape,
       firmness: s.firmness,
       cut: s.cut,

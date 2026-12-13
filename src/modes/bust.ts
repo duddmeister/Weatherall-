@@ -31,6 +31,7 @@ import {
   renderPercentiles,
   SavedCard,
   Slide,
+  TonePicker,
   studyMeta,
   SizeField,
 } from '../ui/kit';
@@ -54,6 +55,13 @@ function settle(size: BustSize, changed: keyof BustSize): BustSize {
   return { under, bust: Math.min(bust, under + MOST_APART) };
 }
 
+/** Something the person's own is compared against: what to call it, its size, and the skin tone of its model. */
+interface Versus {
+  name: string;
+  size: BustSize;
+  tone: string;
+}
+
 export class BustMode implements Mode {
   readonly id = 'bust';
   readonly label = t('Breasts');
@@ -68,6 +76,7 @@ export class BustMode implements Mode {
   private ifSize: BustSize = { under: 0, bust: 0 };
   private saved!: SavedCard;
   private extras!: ExtrasList;
+  private tones!: { mine: TonePicker; ref: TonePicker };
 
   constructor(private readonly app: App) {
     this.exhibit = app.kit ? new BustExhibit(app.kit) : null;
@@ -98,18 +107,19 @@ export class BustMode implements Mode {
   }
 
   /** Everything the person's own is being compared against, the main one first. */
-  private versus(): { name: string; size: BustSize }[] {
+  private versus(): Versus[] {
     const s = this.s;
     const ref = resolveBust(s.study);
     const name = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
-    return [{ name, size: this.target(ref) }, ...s.extras.map((e) => this.extra(e))];
+    return [{ name, size: this.target(ref), tone: s.refTone ?? this.app.state.tone }, ...s.extras.map((e) => this.extra(e))];
   }
 
   /** What one of the further comparisons comes to. */
-  private extra(e: BustExtra): { name: string; size: BustSize } {
-    if (e.kind === 'custom') return { name: e.label ?? t('Custom size'), size: e.size };
+  private extra(e: BustExtra): Versus {
+    const tone = e.tone ?? this.app.state.tone;
+    if (e.kind === 'custom') return { name: e.label ?? t('Custom size'), size: e.size, tone };
     const ref = resolveBust(e.study);
-    return { name: t`${ref.study.label} average`, size: { under: ref.under.mean, bust: ref.bust.mean } };
+    return { name: t`${ref.study.label} average`, size: { under: ref.under.mean, bust: ref.bust.mean }, tone };
   }
 
   /** How many of them the view in use shows: all, or the first. */
@@ -143,6 +153,7 @@ export class BustMode implements Mode {
       </div>`;
     panel.innerHTML = `
       <section class="card" aria-labelledby="b-measure">
+        <span class="tab-name" hidden>You</span>
         <div class="card-head">
           <h2 id="b-measure">Your measurements</h2>
           <span class="tag" data-example>Example values</span>
@@ -150,6 +161,7 @@ export class BustMode implements Mode {
         <div class="fields" data-fields></div>
         ${sizePicker('mine')}
         <p class="fine" data-nearest></p>
+        <div data-skin></div>
         <details class="more">
           <summary>Your shape</summary>
           <div class="slides" data-slides></div>
@@ -181,6 +193,7 @@ export class BustMode implements Mode {
       </section>
 
       <section class="card" aria-labelledby="b-ref">
+        <span class="tab-name" hidden>Compare</span>
         <h2 id="b-ref">Compare against</h2>
         <div class="seg" role="group" aria-label="Compare against" data-compare>
           <button type="button" data-v="study">Study average</button>
@@ -190,13 +203,15 @@ export class BustMode implements Mode {
           <div class="fields" data-custom-fields></div>
           ${sizePicker('custom')}
         </div>
-        <p class="note" data-custom-note hidden>Percentiles further down still come from a study:</p>
+        <p class="note" data-custom-note hidden>Percentiles, on their own tab, still come from a study:</p>
         <select data-study aria-label="Reference study"></select>
         <div class="study" data-meta></div>
+        <div data-ref-skin></div>
         <div data-extras></div>
       </section>
 
       <section class="card" aria-labelledby="b-diff">
+        <span class="tab-name" hidden>Difference</span>
         <h2 id="b-diff">The difference</h2>
         <div class="cmp" data-cmp></div>
         <div data-all hidden></div>
@@ -211,6 +226,7 @@ export class BustMode implements Mode {
       </section>
 
       <section class="card" aria-labelledby="b-pct">
+        <span class="tab-name" hidden>Percentile</span>
         <h2 id="b-pct">Where you fall</h2>
         <div class="pcts" data-pct></div>
         <button type="button" class="link" data-help>What do these numbers mean?</button>
@@ -432,7 +448,7 @@ export class BustMode implements Mode {
           // Start on a study that is not already on show; once they all are, on a size to type.
           const taken = new Set([b.compare === 'study' ? b.study : '', ...b.extras.filter((e) => e.kind === 'study').map((e) => e.study)]);
           const next = BUST_STUDIES.find((st) => !taken.has(st.id));
-          b.extras.push({ id: newId(), kind: next ? 'study' : 'custom', study: next?.id ?? b.study, size: { ...b.custom }, label: null });
+          b.extras.push({ id: newId(), kind: next ? 'study' : 'custom', study: next?.id ?? b.study, size: { ...b.custom }, label: null, tone: null });
         }),
       onRemove: (id) => this.app.update((s) => (s.bust.extras = s.bust.extras.filter((e) => e.id !== id))),
       onChoose: (id, choice) =>
@@ -461,8 +477,15 @@ export class BustMode implements Mode {
           e.size = settle({ ...e.size, [k]: cm }, k);
           e.label = null;
         }),
+      onTone: (id, tone) => change(id, (e) => (e.tone = tone)),
     });
     this.q('[data-extras]').append(this.extras.el);
+
+    // Each model has a skin tone of its own. One that has not been given one takes yours.
+    this.tones = {
+      mine: new TonePicker((tone) => this.app.update((s) => (s.tone = tone))),
+      ref: new TonePicker((tone) => this.app.update((s) => (s.bust.refTone = tone))),
+    };
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.bust.study = select.value)));
 
@@ -487,6 +510,9 @@ export class BustMode implements Mode {
 
     // The cards are written in English: put them into the language in use, before anything is drawn into them.
     translateDom(panel);
+    // These are already in it: each swatch names itself by its place in the row.
+    this.q('[data-skin]').append(this.tones.mine.el);
+    this.q('[data-ref-skin]').append(this.tones.ref.el);
   }
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -502,6 +528,8 @@ export class BustMode implements Mode {
     const custom = s.compare === 'custom';
     const versus = this.versus();
     this.renderExtras(versus);
+    this.tones.mine.update(this.app.state.tone);
+    this.tones.ref.update(versus[0].tone);
 
     mark(this.q('[data-compare]'), s.compare);
     this.q('[data-example]').hidden = s.edited;
@@ -663,6 +691,7 @@ export class BustMode implements Mode {
     this.exhibit?.set({
       user: me,
       refs: versus.map((x) => x.size),
+      tones: versus.map((x) => x.tone),
       form: s.form,
       unit: u,
       view: s.view,
@@ -672,7 +701,7 @@ export class BustMode implements Mode {
   }
 
   /** The rows of further comparisons, and the table that sets every comparison beside yours. */
-  private renderExtras(versus: { name: string; size: BustSize }[]): void {
+  private renderExtras(versus: Versus[]): void {
     const s = this.s;
     const u = this.app.state.unit;
     const sets = this.app.state.saved.filter((e) => e.mode === 'bust' && e.bust);
@@ -683,7 +712,9 @@ export class BustMode implements Mode {
     ];
     const rows: ExtraRow[] = s.extras.map((e, i) => {
       const x = versus[i + 1];
-      if (e.kind === 'study') return { id: e.id, choice: `study:${e.study}`, says: t`${len(x.size.under, u)} under-bust, ${len(x.size.bust, u)} bust` };
+      if (e.kind === 'study') {
+        return { id: e.id, choice: `study:${e.study}`, says: t`${len(x.size.under, u)} under-bust, ${len(x.size.bust, u)} bust`, tone: x.tone };
+      }
       return {
         id: e.id,
         choice: e.label ? 'kept' : 'custom',
@@ -692,6 +723,7 @@ export class BustMode implements Mode {
           { key: 'under', label: t('Under-bust'), value: x.size.under, limits: BUST_LIMITS.under },
           { key: 'bust', label: t('Bust'), value: x.size.bust, limits: BUST_LIMITS.bust },
         ],
+        tone: x.tone,
       };
     });
     this.extras.update(rows, choices, u, s.extras.length < MOST_EXTRAS);

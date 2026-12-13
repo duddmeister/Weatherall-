@@ -39,6 +39,8 @@ export interface PenisExtra {
   /** The name of the saved set the size was taken from, if it was. */
   label: string | null;
   cut: boolean;
+  /** The skin tone of its model, or null for the same as the person's own. */
+  tone: string | null;
 }
 
 export interface BustExtra {
@@ -47,6 +49,7 @@ export interface BustExtra {
   study: string;
   size: BustSize;
   label: string | null;
+  tone: string | null;
 }
 
 export interface PenisState {
@@ -63,6 +66,8 @@ export interface PenisState {
   cut: boolean;
   /** Whether the model it is compared against is. */
   refCut: boolean;
+  /** The skin tone of the model it is compared against, or null for the same as the person's own. */
+  refTone: string | null;
   /** Further comparisons that stand beside the main one. */
   extras: PenisExtra[];
   /**
@@ -97,6 +102,8 @@ export interface BustState {
   worn: { band: number; cup: number } | null;
   compare: Compare;
   study: string;
+  /** The skin tone of the model it is compared against, or null for the same as the person's own. */
+  refTone: string | null;
   /** Further comparisons that stand beside the main one. */
   extras: BustExtra[];
   view: BustView;
@@ -106,7 +113,10 @@ export interface BustState {
 export interface AppState {
   mode: ModeId;
   unit: Unit;
+  /** The skin tone of the person's own model. Each model it is compared against can have its own. */
   tone: string;
+  /** Which section of the cards is open, for each mode. */
+  tab: Record<ModeId, string>;
   guides: boolean;
   /** An everyday object shown beside the models for scale, by id. */
   prop: string | null;
@@ -157,6 +167,7 @@ export function defaults(): AppState {
     mode: 'penis',
     unit: 'cm',
     tone: TONES[2],
+    tab: { penis: '', bust: '' },
     guides: true,
     prop: null,
     pxPerCm: null,
@@ -186,6 +197,7 @@ export function defaults(): AppState {
       view: 'side',
       cut: true,
       refCut: true,
+      refTone: null,
       extras: [],
       fore: 0,
       shape: { curve: 0, side: 0, taper: 0 },
@@ -203,6 +215,7 @@ export function defaults(): AppState {
       worn: null,
       compare: 'study',
       study: DEFAULT_BUST_STUDY,
+      refTone: null,
       extras: [],
       view: 'front',
       edited: false,
@@ -216,6 +229,8 @@ export const DEPTH_LIMITS: [number, number] = [5, 18];
 export const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** A skin tone that is one of those on offer, or null. */
+const toneOf = (v: unknown): string | null => (TONES.includes(v as string) ? (v as string) : null);
 const compare = (v: unknown): v is Compare => v === 'study' || v === 'custom';
 
 function readSizes(into: Record<Firmness, Measurement>, from: unknown): void {
@@ -289,6 +304,10 @@ export function parseState(raw: unknown): AppState {
   if (o.mode === 'penis' || o.mode === 'bust') s.mode = o.mode;
   if (o.unit === 'cm' || o.unit === 'in') s.unit = o.unit;
   if (TONES.includes(o.tone as string)) s.tone = o.tone!;
+  for (const m of ['penis', 'bust'] as ModeId[]) {
+    const tab = (o.tab as Partial<Record<ModeId, unknown>> | undefined)?.[m];
+    if (typeof tab === 'string' && /^[a-z-]{1,24}$/.test(tab)) s.tab[m] = tab;
+  }
   if (typeof o.guides === 'boolean') s.guides = o.guides;
   if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
   if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
@@ -315,6 +334,7 @@ export function parseState(raw: unknown): AppState {
   if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
   // Until the two could differ, the comparison was shown the same way as the person's own.
   s.penis.refCut = typeof p.refCut === 'boolean' ? p.refCut : s.penis.cut;
+  s.penis.refTone = toneOf(p.refTone);
   if (Array.isArray(p.extras)) {
     s.penis.extras = p.extras
       .map((raw): PenisExtra | null => {
@@ -329,6 +349,7 @@ export function parseState(raw: unknown): AppState {
           sizes,
           label: typeof e.label === 'string' ? e.label.slice(0, 24) : null,
           cut: e.cut !== false,
+          tone: toneOf(e.tone),
         };
       })
       .filter((x): x is PenisExtra => x !== null)
@@ -360,6 +381,7 @@ export function parseState(raw: unknown): AppState {
   if (num(b.whatIf)) s.bust.whatIf = clamp(Math.round(b.whatIf / 25) * 25, [-600, 800]);
   if (b.worn && num(b.worn.band) && num(b.worn.cup)) s.bust.worn = { band: b.worn.band, cup: b.worn.cup };
   if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
+  s.bust.refTone = toneOf(b.refTone);
   if (Array.isArray(b.extras)) {
     s.bust.extras = b.extras
       .map((raw): BustExtra | null => {
@@ -373,6 +395,7 @@ export function parseState(raw: unknown): AppState {
           study: BUST_STUDIES.some((st) => st.id === e.study) ? e.study! : DEFAULT_BUST_STUDY,
           size,
           label: typeof e.label === 'string' ? e.label.slice(0, 24) : null,
+          tone: toneOf(e.tone),
         };
       })
       .filter((x): x is BustExtra => x !== null)

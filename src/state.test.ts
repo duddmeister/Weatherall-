@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaults, parseState, readSaved } from './state';
+import { defaults, parseState, readSaved, TONES } from './state';
 
 describe('how far the foreskin is drawn back', () => {
   it('starts out covering the head', () => {
@@ -95,5 +95,58 @@ describe('further comparisons', () => {
     expect(extras[0].size.under).toBe(55);
     expect(extras[0].size.bust).toBe(170);
     expect(extras[0].study).toBe(defaults().bust.study);
+  });
+});
+
+describe('the skin tone of each model', () => {
+  const [pale, , , , deep] = TONES;
+
+  it('is the person’s own for every model until one is given another', () => {
+    const s = defaults();
+    expect(s.penis.refTone).toBeNull();
+    expect(s.bust.refTone).toBeNull();
+    // What was stored before each model had its own reads the same way.
+    const old = parseState({ tone: deep, penis: { extras: [{ id: 'a', kind: 'study', study: 'herbenick2014' }] } });
+    expect(old.tone).toBe(deep);
+    expect(old.penis.refTone).toBeNull();
+    expect(old.penis.extras[0].tone).toBeNull();
+  });
+
+  it('is kept for the comparison and for each further one, in both modes', () => {
+    const s = parseState({
+      penis: { refTone: deep, extras: [{ id: 'a', kind: 'study', study: 'herbenick2014', tone: pale }] },
+      bust: { refTone: pale, extras: [{ id: 'b', kind: 'custom', tone: deep }] },
+    });
+    expect(s.penis.refTone).toBe(deep);
+    expect(s.penis.extras[0].tone).toBe(pale);
+    expect(s.bust.refTone).toBe(pale);
+    expect(s.bust.extras[0].tone).toBe(deep);
+  });
+
+  it('is only ever one of the tones on offer', () => {
+    const s = parseState({
+      penis: { refTone: 'red', extras: [{ id: 'a', kind: 'custom', tone: '#123456' }] },
+      bust: { refTone: 7 },
+    });
+    expect(s.penis.refTone).toBeNull();
+    expect(s.penis.extras[0].tone).toBeNull();
+    expect(s.bust.refTone).toBeNull();
+  });
+});
+
+describe('which section is open', () => {
+  it('is the first one to begin with, for each mode', () => {
+    expect(defaults().tab).toEqual({ penis: '', bust: '' });
+    expect(parseState({}).tab).toEqual({ penis: '', bust: '' });
+  });
+
+  it('is remembered for each mode separately', () => {
+    expect(parseState({ tab: { penis: 'p-pct', bust: 'h-src' } }).tab).toEqual({ penis: 'p-pct', bust: 'h-src' });
+    expect(parseState({ tab: { bust: 'b-fit' } }).tab).toEqual({ penis: '', bust: 'b-fit' });
+  });
+
+  it('is nothing that could not be the name of a section', () => {
+    expect(parseState({ tab: { penis: '"><img>', bust: 12 } }).tab).toEqual({ penis: '', bust: '' });
+    expect(parseState({ tab: 'p-pct' }).tab).toEqual({ penis: '', bust: '' });
   });
 });
