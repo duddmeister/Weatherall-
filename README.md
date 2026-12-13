@@ -245,6 +245,9 @@ Things worth knowing about the numbers:
   3.9 cm long, 2.6 cm wide, 1.8 cm deep on average, a group that runs a little small) with an
   allowance for what lies round it; the allowance is the model's own. It hangs from the
   underside at the very base, drawn up under an erection and about a centimetre lower when soft.
+  The shaft and the scrotum are one piece: the skin of the scrotum runs up into a root that
+  wraps the base of the shaft, so there is no edge between them, only a shallow fold where the
+  shaft leaves the root.
 - **Girth is not measured stretched**, so the flaccid girth is used for that state.
 - **Length is to the tip of the head, not the foreskin.** An uncircumcised model's foreskin
   covers the head and ends in a gathered tip that reaches a little past it, longer when soft
@@ -373,8 +376,10 @@ Figures are in `src/data/bust.ts`.
   veins, creases in slack skin, and the foreskin when uncircumcised. Length along the axis to the
   tip of the head and the circumference at mid-shaft are exact; the girth is measured round the
   finished mesh. `chain.ts` is its physics, a chain of points
-  solved with position-based dynamics. `sac.ts` is the scrotum: two testes and a neck run together
-  into one soft shape, which hangs and swings as a pendulum.
+  solved with position-based dynamics. `sac.ts` is the scrotum and the root it shares with the
+  shaft, as one skin: two testes, a neck and a sleeve about the base of the shaft, run together
+  into a single surface in the shaft's own colour where they meet it. The root stays with the
+  shaft; the testes swing as a pendulum and the neck bends between the two.
 - `src/scene/bust.ts` is the breast exhibit. `torso-shape.ts` holds the geometry and the solver that
   fits the shape to the two tape measurements, including how far each breast hangs under its own
   weight; it measures the finished surface itself, by cutting it level for the tape and summing

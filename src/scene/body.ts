@@ -689,8 +689,9 @@ export class Body {
     const cover = onHead ? HC[k] : 1;
     const closed = onHead && HM[k] === 1;
 
-    // The root flares into the body it grows from, and is rounded off underneath.
-    const root = 0.13 * Math.exp(-Math.pow(Math.max(0, y) / (0.42 * R), 1.4));
+    // The root widens a little into the skin it grows out of, which is drawn with the scrotum (see sac.ts),
+    // and is rounded off underneath.
+    const root = 0.03 * Math.exp(-Math.pow(Math.max(0, y) / (0.42 * R), 1.4));
     const deep = Math.min(0.18 * R, 0.3);
     const padR = j === 0 ? 0.5 : j === 1 ? 0.9 : j === 2 ? 0.99 : 1;
     const padT = j === 0 ? -deep : j === 1 ? -0.82 * deep : j === 2 ? -0.36 * deep : 0;

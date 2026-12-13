@@ -93,19 +93,75 @@ describe('the scrotum', () => {
     expect(-extent(built(a.girth, 0.55)).low).toBeGreaterThan(-extent(built(a.girth, 0)).low);
   });
 
-  it('narrows to a neck no wider than the shaft it joins, with nothing standing up above where it hangs from', () => {
+  it('wraps the base of the shaft in a root that hugs it, and closes its end when it stands on a post', () => {
     for (const [girth, scale] of [
       [8, 0.8],
       [12, 1],
       [18, 1.4],
     ]) {
+      // Built as it stands by default: upright, the shaft's axis straight up, a little behind where it hangs from.
       const p = built(girth, 0, scale);
       const R = girth / (2 * Math.PI);
+      const axisZ = -0.6 * R;
+      const baseY = -0.2 * 1.9 * scale;
+      let top = -Infinity;
+      let widest = 0;
+      let under = Infinity;
       for (let k = 0; k < p.length; k += 3) {
-        expect(p[k + 1]).toBeLessThan(0.05);
-        // The top of it is narrower than the shaft.
-        if (p[k + 1] > -0.9 * scale) expect(Math.abs(p[k])).toBeLessThan(R);
+        const out = Math.hypot(p[k], p[k + 2] - axisZ);
+        // Above the base it is a sleeve, never far outside the shaft.
+        if (p[k + 1] > baseY + 0.3 * R) {
+          top = Math.max(top, p[k + 1]);
+          widest = Math.max(widest, out);
+        }
+        // Straight under the shaft, the end is closed off below the base.
+        if (out < 0.3 * R) under = Math.min(under, p[k + 1]);
       }
+      expect(top).toBeGreaterThan(baseY + 0.8 * R);
+      expect(top).toBeLessThan(baseY + 2.3 * R);
+      expect(widest).toBeGreaterThan(R);
+      expect(widest).toBeLessThan(1.3 * R);
+      expect(under).toBeLessThan(baseY - 0.5 * R);
     }
+  });
+
+  it('swings at the testes while the root stays with the shaft', () => {
+    const sac = new Sac(new THREE.MeshBasicMaterial());
+    sac.setShape(12, 0, 1);
+    sac.setAnchor(new THREE.Vector3(0, 0, 0));
+    const R = 12 / (2 * Math.PI);
+    const base = new THREE.Vector3(0, -0.2 * 1.9, -0.6 * R);
+    const pose = () => sac.pose(new THREE.Vector3(0, 0, 1), base, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), 9, false, 1);
+    pose();
+    const p = sac.geometry.attributes.position.array as Float32Array;
+    const still = Float32Array.from(p);
+    // Half a radian to one side.
+    sac.bob.set(sac.reach * Math.sin(0.5), -sac.reach * Math.cos(0.5), 0);
+    pose();
+    let rootMoved = 0;
+    let lowMoved = Infinity;
+    for (let k = 0; k < p.length; k += 3) {
+      const moved = Math.hypot(p[k] - still[k], p[k + 1] - still[k + 1], p[k + 2] - still[k + 2]);
+      if (still[k + 1] > base.y) rootMoved = Math.max(rootMoved, moved);
+      if (still[k + 1] < -sac.height + 1.5) lowMoved = Math.min(lowMoved, moved);
+    }
+    // Above the base of the shaft nothing moves by more than a millimetre or so.
+    expect(rootMoved).toBeLessThan(0.15);
+    expect(lowMoved).toBeGreaterThan(1.5);
+    // Hanging still again, it is exactly as it was.
+    sac.rest();
+    pose();
+    for (let k = 0; k < p.length; k += 97) expect(p[k]).toBeCloseTo(still[k], 5);
+  });
+
+  it('keeps to the front of a plate the base is fixed to', () => {
+    const sac = new Sac(new THREE.MeshBasicMaterial());
+    sac.setShape(12, 0, 1);
+    const R = 12 / (2 * Math.PI);
+    // Lying down: the shaft points along +z from a plate at its base, its underside facing down.
+    sac.setAnchor(new THREE.Vector3(0, -0.6 * R, sac.behind + 0.15));
+    sac.pose(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), 0.05, true, 1);
+    const p = sac.geometry.attributes.position.array as Float32Array;
+    for (let k = 0; k < p.length; k += 3) expect(p[k + 2] + sac.anchor.z).toBeGreaterThan(-0.06);
   });
 });

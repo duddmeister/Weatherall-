@@ -103,8 +103,8 @@ export class PairExhibit implements Exhibit {
   constructor(private readonly kit: Kit) {
     // Shaft, then head: the head is smoother and catches more light.
     this.skins = [kit.skin(0.54, 0.06, 0.9), kit.skin(0.44, 0.14, 0.22)];
-    // Looser, more wrinkled skin.
-    this.sacSkin = kit.skin(0.6, 0.03, 1.5);
+    // The scrotum and the root it shares with the shaft: the same skin as the shaft, a little looser.
+    this.sacSkin = kit.skin(0.55, 0.05, 1.05);
     this.sleeves = [shellMaterial(1, 2.2), shellMaterial(0.42, 1.5)];
     this.ensure(2);
     this.rail = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ color: 0x8a949c, roughness: 0.45, metalness: 0.2 }));
@@ -437,7 +437,10 @@ export class PairExhibit implements Exhibit {
     // the end of the shaft. Lying down, the base is fixed to a plate, so it sits as near that as its own depth allows.
     const upright = Math.min(1, Math.max(0, (Math.abs(dir.y) - 0.5) / 0.4));
     const along = lerp(r.sac.behind + 0.15, 0.2 * r.sac.halfDepth, upright * upright * (3 - 2 * upright));
-    r.sac.setAnchor(tmp.copy(r.base).addScaledVector(under, 0.6 * radius).addScaledVector(dir, along));
+    // A penis that hangs down lies in front of the scrotum, which then hangs from further back.
+    const hangs = Math.min(1, Math.max(0, (-dir.y - 0.5) / 0.4));
+    const out = lerp(0.6 * radius, radius + 0.25 * r.sac.halfDepth, hangs * hangs * (3 - 2 * hangs));
+    r.sac.setAnchor(tmp.copy(r.base).addScaledVector(under, out).addScaledVector(dir, along));
 
     // The disc sits at the far end of the post; with no post it is the plate the base is fixed to.
     // A ghosted model's disc sits just under the solid one's, so the two never fight for the same surface.
@@ -520,8 +523,15 @@ export class PairExhibit implements Exhibit {
         // Its front faces whichever of "along the shaft" and "the underside" is level with the ground,
         // unless the pose says which way the body faces.
         const dir = tmpDir.set(0, 1, 0).applyQuaternion(r.quat);
-        const forward = r.front ?? tmp.set(1, 0, 0).applyQuaternion(r.quat).add(dir).setY(0);
-        r.sac.place(forward);
+        const under = tmpUnder.set(1, 0, 0).applyQuaternion(r.quat);
+        const forward = r.front ?? tmp.copy(under).add(dir).setY(0);
+        // The root it shares with the shaft is shaped to where the shaft is. A plate stands at the base
+        // unless the model is lifted on a post; seen in profile the plate is only above the root, and
+        // the scrotum hangs behind it.
+        const profile = !!this.rise || !!this.layout.profile;
+        const back = profile ? 0.05 : lerp(0.05, 9, Math.min(1, r.stand / 0.5));
+        const erect = this.rise ? this.riseT : d.firmness === 'erect' ? 1 : 0;
+        r.sac.pose(forward, r.base, dir, under, back, !profile, erect);
         if (r.sac.held || r.sac.unrest() > 0.02) busy = true;
       }
       if (this.live.some((r) => r.body.mesh.visible && r.body.chain.unrest() > 0.004)) busy = true;
