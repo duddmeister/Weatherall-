@@ -1,6 +1,6 @@
 import { lang, t } from '../i18n';
 import { ordinal, percentile, percentileLabel, Z90, zScore } from '../lib/stats';
-import { CM_PER_IN, decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
+import { decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
 import { renderDistribution } from './chart';
 import { renderHistory, type Track } from './history';
 
@@ -21,47 +21,41 @@ export function mark(group: HTMLElement, value: string): void {
 
 const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
 
-export interface TapeValue {
+export interface SizeValue {
   value: number;
   limits: [number, number];
   unit: Unit;
-  /** Where to put the small marker for the reference average, if anywhere. */
-  notch?: number | null;
 }
 
 /**
- * A measurement: a big number you can type over, above a slide-rule scale you
- * can drag. Everything is held in centimetres; the unit only changes what is shown.
+ * A measurement: a number to type, with its unit beside it. There is nothing to drag, so a
+ * thumb scrolling past cannot change it. Everything is held in centimetres; the unit only
+ * changes what is shown.
  */
-export class TapeField {
+export class SizeField {
   readonly el = document.createElement('div');
   private readonly number: HTMLInputElement;
-  private readonly range: HTMLInputElement;
-  private readonly ticks: SVGSVGElement;
   private readonly unitEl: HTMLElement;
-  private last: TapeValue | null = null;
+  private last: SizeValue | null = null;
 
   constructor(o: { id: string; label: string; soft?: string; tone: 'you' | 'ref'; wide?: boolean; onInput: (cm: number) => void }) {
     this.el.className = 'field';
+    this.el.dataset.tone = o.tone;
     this.el.innerHTML = `
-      <div class="field-head">
-        <label for="${o.id}-num">${o.label}${o.soft ? ` <span class="soft">${o.soft}</span>` : ''}</label>
-        <div class="readout${o.wide ? ' wide' : ''}">
-          <input id="${o.id}-num" type="number" inputmode="decimal" autocomplete="off" />
-          <span class="unit"></span>
-        </div>
-      </div>
-      <div class="tape" data-tone="${o.tone}">
-        <svg class="tape-ticks" aria-hidden="true"></svg>
-        <input id="${o.id}-range" type="range" aria-label="${o.label}" />
+      <label for="${o.id}-num">${o.label}${o.soft ? ` <span class="soft">${o.soft}</span>` : ''}</label>
+      <div class="readout${o.wide ? ' wide' : ''}">
+        <input id="${o.id}-num" type="number" inputmode="decimal" autocomplete="off" enterkeyhint="done" />
+        <span class="unit"></span>
       </div>`;
-    this.number = this.el.querySelector<HTMLInputElement>('input[type=number]')!;
-    this.range = this.el.querySelector<HTMLInputElement>('input[type=range]')!;
-    this.ticks = this.el.querySelector<SVGSVGElement>('svg')!;
+    this.number = this.el.querySelector<HTMLInputElement>('input')!;
     this.unitEl = this.el.querySelector<HTMLElement>('.unit')!;
 
-    // The slider counts in millimetres, so one step is 0.1 cm whichever unit is shown.
-    this.range.addEventListener('input', () => o.onInput(Number(this.range.value) / 10));
+    // A touch anywhere on the box starts typing over what is there.
+    this.el.querySelector('.readout')!.addEventListener('click', () => this.number.focus());
+    this.number.addEventListener('focus', () => this.number.select());
+    this.number.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.number.blur();
+    });
     this.number.addEventListener('input', () => {
       const l = this.last;
       const v = Number(this.number.value);
@@ -76,72 +70,24 @@ export class TapeField {
       if (this.number.value.trim() !== '' && Number.isFinite(v)) o.onInput(clamp(toCm(v, l.unit), l.limits));
       this.number.value = raw(this.last!.value, l.unit);
     });
-    new ResizeObserver(() => this.draw()).observe(this.ticks);
   }
 
-  update(v: TapeValue): void {
+  update(v: SizeValue): void {
     this.last = v;
     const [lo, hi] = v.limits;
-    this.range.min = String(Math.round(lo * 10));
-    this.range.max = String(Math.round(hi * 10));
-    this.range.step = '1';
-    this.range.value = String(Math.round(v.value * 10));
-    this.range.setAttribute('aria-valuetext', len(v.value, v.unit));
     this.number.min = fromCm(lo, v.unit).toFixed(decimals(v.unit));
     this.number.max = fromCm(hi, v.unit).toFixed(decimals(v.unit));
     this.number.step = v.unit === 'cm' ? '0.1' : '0.05';
     // Leave the box alone while someone is typing in it.
     if (document.activeElement !== this.number) this.number.value = raw(v.value, v.unit);
     this.unitEl.textContent = v.unit;
-    this.draw();
-  }
-
-  /** Tick marks in the unit shown, as fine as the width allows, with a notch at the reference. */
-  private draw(): void {
-    const l = this.last;
-    const w = this.ticks.clientWidth;
-    if (!l || !w) return;
-    const [lo, hi] = l.limits;
-    const inset = 13;
-    const x = (cm: number) => inset + ((cm - lo) / (hi - lo)) * (w - inset * 2);
-    const perUnit = ((w - inset * 2) / (hi - lo)) * (l.unit === 'cm' ? 1 : CM_PER_IN);
-    const scales: [number, number][] =
-      l.unit === 'cm'
-        ? [
-            [1, 5],
-            [2, 10],
-            [5, 10],
-            [10, 50],
-          ]
-        : [
-            [0.5, 1],
-            [1, 5],
-            [2, 10],
-          ];
-    const [step, major] = scales.find(([s]) => s * perUnit >= 4.5) ?? scales[scales.length - 1];
-    const labelEvery = major * perUnit >= 26 ? major : major * 2;
-    const toCmValue = (v: number) => (l.unit === 'cm' ? v : v * CM_PER_IN);
-    let out = '';
-    const first = Math.ceil(fromCm(lo, l.unit) / step - 1e-9);
-    for (let i = first; toCmValue(i * step) <= hi + 1e-9; i++) {
-      const v = i * step;
-      const big = Math.abs(v / major - Math.round(v / major)) < 1e-9;
-      const tx = x(toCmValue(v)).toFixed(1);
-      out += `<line x1="${tx}" x2="${tx}" y1="0" y2="${big ? 12 : 6}"/>`;
-      if (Math.abs(v / labelEvery - Math.round(v / labelEvery)) < 1e-9) {
-        out += `<text x="${tx}" y="25" text-anchor="middle">${Math.round(v * 10) / 10}</text>`;
-      }
-    }
-    if (l.notch != null) {
-      const rx = x(clamp(l.notch, l.limits));
-      out += `<path class="notch" d="M${(rx - 5).toFixed(1)},0h10l-5,8z"/>`;
-    }
-    this.ticks.setAttribute('viewBox', `0 0 ${w} 30`);
-    this.ticks.innerHTML = out;
   }
 }
 
-/** A plain slider with a name, its current value in words, and a label at each end. */
+/**
+ * A slider for something that is not a number to type: a name, its current value in words, and a
+ * label at each end. Only its handle takes a touch, so a swipe across it scrolls the page.
+ */
 export class Slide {
   readonly el = document.createElement('div');
   private readonly range: HTMLInputElement;
@@ -175,6 +121,184 @@ export class Slide {
     const text = this.o.say(v);
     this.out.textContent = text;
     this.range.setAttribute('aria-valuetext', text);
+  }
+}
+
+/** One further comparison, as its row in the list shows it. */
+export interface ExtraRow {
+  id: string;
+  /** What its chooser has picked: one of the choices offered, or `kept` for a size taken from a saved set. */
+  choice: string;
+  /** The name to show for `kept`. */
+  kept?: string;
+  /** What it comes to, in words, when it is not a size to type. */
+  says?: string;
+  /** The numbers to type, when it is. */
+  fields?: { key: string; label: string; value: number; limits: [number, number] }[];
+  /** Circumcised or not, in the mode that has that. */
+  cut?: boolean;
+}
+
+/** A group of things one of the further comparisons can be. */
+export interface ExtraChoices {
+  heading: string;
+  items: { value: string; label: string; disabled?: boolean }[];
+}
+
+/**
+ * The comparisons that stand beside the main one: a row each, with a chooser for what it is,
+ * its numbers, and a way to take it away again.
+ */
+export class ExtrasList {
+  readonly el = document.createElement('div');
+  private readonly list: HTMLElement;
+  private readonly add: HTMLButtonElement;
+  private shape = '';
+  private rows: ExtraRow[] = [];
+  private unit: Unit = 'cm';
+
+  constructor(
+    o: {
+      /** A line under the list saying where the extra ones are shown. */
+      note: string;
+      onAdd: () => void;
+      onRemove: (id: string) => void;
+      onChoose: (id: string, choice: string) => void;
+      onField: (id: string, key: string, cm: number) => void;
+      onCut?: (id: string, cut: boolean) => void;
+    },
+  ) {
+    this.el.className = 'extras';
+    this.el.innerHTML = `
+      <h3 class="sub">${t('More to compare')}</h3>
+      <div class="extra-list"></div>
+      <button type="button" class="btn btn-quiet" data-add>${t('Add another comparison')}</button>
+      <p class="fine">${o.note}</p>`;
+    this.list = this.el.querySelector<HTMLElement>('.extra-list')!;
+    this.add = this.el.querySelector<HTMLButtonElement>('[data-add]')!;
+    this.add.addEventListener('click', () => o.onAdd());
+
+    const idOf = (target: EventTarget | null) => (target as HTMLElement).closest<HTMLElement>('.extra')?.dataset.id;
+    this.list.addEventListener('click', (e) => {
+      const id = idOf(e.target);
+      const hit = e.target as HTMLElement;
+      if (!id) return;
+      if (hit.closest('.extra-x')) return o.onRemove(id);
+      const way = hit.closest<HTMLButtonElement>('button[data-v]');
+      if (way) o.onCut?.(id, way.dataset.v === 'cut');
+    });
+    this.list.addEventListener('change', (e) => {
+      const id = idOf(e.target);
+      const hit = e.target as HTMLElement;
+      if (!id) return;
+      if (hit instanceof HTMLSelectElement) return o.onChoose(id, hit.value);
+      if (hit instanceof HTMLInputElement) {
+        const field = this.field(id, hit.dataset.key!);
+        if (!field) return;
+        const v = Number(hit.value);
+        if (hit.value.trim() !== '' && Number.isFinite(v)) o.onField(id, field.key, clamp(toCm(v, this.unit), field.limits));
+        // Whatever was typed, the box ends up showing the size as it now stands.
+        const now = this.field(id, field.key);
+        if (now) hit.value = raw(now.value, this.unit);
+      }
+    });
+    this.list.addEventListener('input', (e) => {
+      const id = idOf(e.target);
+      const hit = e.target as HTMLElement;
+      if (!id || !(hit instanceof HTMLInputElement)) return;
+      const field = this.field(id, hit.dataset.key!);
+      const v = Number(hit.value);
+      if (!field || hit.value.trim() === '' || !Number.isFinite(v)) return;
+      const cm = toCm(v, this.unit);
+      if (cm >= field.limits[0] && cm <= field.limits[1]) o.onField(id, field.key, cm);
+    });
+    this.list.addEventListener('focusin', (e) => {
+      if (e.target instanceof HTMLInputElement) e.target.select();
+    });
+    this.list.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.target.blur();
+    });
+  }
+
+  private field(id: string, key: string) {
+    return this.rows.find((r) => r.id === id)?.fields?.find((f) => f.key === key);
+  }
+
+  /** `room` is whether another can still be added. */
+  update(rows: ExtraRow[], choices: ExtraChoices[], unit: Unit, room: boolean): void {
+    this.rows = rows;
+    this.unit = unit;
+    this.add.hidden = !room;
+    // The rows are only rebuilt when what they are changes, so that typing in one is not interrupted.
+    const shape = JSON.stringify([unit, choices, rows.map((r) => [r.id, r.choice, r.kept, r.fields?.map((f) => f.key), r.cut === undefined])]);
+    if (shape !== this.shape) {
+      this.shape = shape;
+      const typing = document.activeElement;
+      const held =
+        typing instanceof HTMLInputElement && this.list.contains(typing)
+          ? { id: typing.closest<HTMLElement>('.extra')!.dataset.id!, key: typing.dataset.key!, value: typing.value }
+          : null;
+      this.list.innerHTML = rows
+        .map((r, i) => {
+          const options =
+            (r.choice === 'kept' ? `<option value="kept">${escapeHtml(r.kept ?? '')}</option>` : '') +
+            choices
+              .map(
+                (g) =>
+                  `<optgroup label="${escapeHtml(g.heading)}">${g.items
+                    .map((it) => `<option value="${escapeHtml(it.value)}"${it.disabled ? ' disabled' : ''}>${escapeHtml(it.label)}</option>`)
+                    .join('')}</optgroup>`,
+              )
+              .join('');
+          const fields = r.fields
+            ? `<div class="extra-fields">${r.fields
+                .map(
+                  (f) =>
+                    `<label class="mini"><span>${escapeHtml(f.label)}</span><input type="number" inputmode="decimal" autocomplete="off" enterkeyhint="done" data-key="${f.key}" /><span class="unit">${unit}</span></label>`,
+                )
+                .join('')}</div>`
+            : '<p class="extra-says"></p>';
+          const cut =
+            r.cut === undefined
+              ? ''
+              : `<div class="seg seg-small" role="group" aria-label="${t('Circumcision')}"><button type="button" data-v="cut">${t('Circumcised')}</button><button type="button" data-v="uncut">${t('Uncircumcised')}</button></div>`;
+          // The first row is the second comparison: the main one has the first colour.
+          return `<div class="extra" data-id="${escapeHtml(r.id)}">
+            <div class="extra-head">
+              <i class="sw sw-ref${i + 2}"></i>
+              <select aria-label="${t('Compare with')}">${options}</select>
+              <button type="button" class="extra-x" aria-label="${t('Remove this comparison')}">×</button>
+            </div>
+            ${fields}${cut}
+          </div>`;
+        })
+        .join('');
+      if (held) {
+        const again = this.list.querySelector<HTMLInputElement>(`.extra[data-id="${CSS.escape(held.id)}"] input[data-key="${held.key}"]`);
+        if (again) {
+          again.value = held.value;
+          again.focus({ preventScroll: true });
+        }
+      }
+    }
+    const els = this.list.querySelectorAll<HTMLElement>('.extra');
+    rows.forEach((r, i) => {
+      const el = els[i];
+      if (!el) return;
+      el.querySelector<HTMLSelectElement>('select')!.value = r.choice;
+      const says = el.querySelector<HTMLElement>('.extra-says');
+      if (says) says.textContent = r.says ?? '';
+      for (const f of r.fields ?? []) {
+        const box = el.querySelector<HTMLInputElement>(`input[data-key="${f.key}"]`);
+        if (!box) continue;
+        box.min = fromCm(f.limits[0], unit).toFixed(decimals(unit));
+        box.max = fromCm(f.limits[1], unit).toFixed(decimals(unit));
+        box.step = unit === 'cm' ? '0.1' : '0.05';
+        if (document.activeElement !== box) box.value = raw(f.value, unit);
+      }
+      const seg = el.querySelector<HTMLElement>('.seg');
+      if (seg && r.cut !== undefined) mark(seg, r.cut ? 'cut' : 'uncut');
+    });
   }
 }
 

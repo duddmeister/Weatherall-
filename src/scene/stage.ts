@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Guides, type Inks } from './guides';
+import { Guides, WHO, type Inks } from './guides';
 import { buildProp, propById, type Prop } from './props';
 import { makePoreBump, makeSkinBump } from './skin';
 import { len, type Unit } from '../lib/units';
@@ -49,7 +49,8 @@ export interface Exhibit {
   viewKey: string;
   /** Set by the stage: call it when something changed and a frame is needed. */
   onChange: (() => void) | null;
-  theme(colors: { you: string; ref: string; canal: string }): void;
+  /** `refs` are the colours of the models being compared against, in order; `ref` is the first of them. */
+  theme(colors: { you: string; ref: string; refs: string[]; canal: string }): void;
   /** Advance by `dt` seconds. Returns true while anything is still moving. */
   update(dt: number, still: boolean): boolean;
   frame(): Frame | null;
@@ -61,6 +62,8 @@ export interface Exhibit {
 /** How far back the camera sits. With no perspective this only has to clear the scene. */
 const DISTANCE = 220;
 const PAD = { top: 56, bottom: 76, side: 14 };
+/** The colours of the models, yours and then each comparison, if the page's own cannot be read. */
+const FALLBACK = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
 
 /** The 3D view: lights, a camera you can orbit, touch, and whichever exhibit is on show. */
 /**
@@ -131,6 +134,8 @@ export class Stage {
   private trueScale: number | null = null;
   /** Room kept clear under the models: more when the hint under them runs to a second line. */
   private padBottom = PAD.bottom;
+  private compact = false;
+  private padLegend = 0;
   /** How far the real-size view has been dragged, in cm across and up the screen. */
   private readonly pan = new THREE.Vector2();
   private seenRevision = -1;
@@ -296,6 +301,25 @@ export class Stage {
     this.wake();
   }
 
+  /**
+   * Shown small, with nothing over the models: they may then fill the canvas edge to edge.
+   */
+  setCompact(on: boolean): void {
+    if (on === this.compact) return;
+    this.compact = on;
+    this.frameCamera();
+    this.wake();
+  }
+
+  /** Tell the stage how tall the legend over the models is, in pixels: with several comparisons it runs to more than a line. */
+  setLegendHeight(px: number): void {
+    const next = Math.max(0, Math.round(px) - 20);
+    if (next === this.padLegend) return;
+    this.padLegend = next;
+    this.frameCamera();
+    this.wake();
+  }
+
   /** Tell the stage how tall the hint under the models is, in pixels, so that they stay clear of it. */
   setHintHeight(px: number): void {
     const next = PAD.bottom + Math.max(0, Math.round(px) - 18);
@@ -329,8 +353,7 @@ export class Stage {
       soft: token('--ink-2', '#55626c'),
       surface: token('--surface', '#fbfcfc'),
       line: token('--line-2', '#b3bdc5'),
-      you: token('--you', '#257de0'),
-      ref: token('--ref', '#f47230'),
+      who: Object.fromEntries(WHO.map((w, i) => [w, token(`--${w}`, FALLBACK[i])])) as Inks['who'],
     };
     const scale = this.renderer.getPixelRatio();
     const w = Math.round(this.width * scale);
@@ -428,9 +451,10 @@ export class Stage {
     const f = this.framed();
     if (!f) return;
     // On a phone the buttons run along the top with the legend under them, which takes a little more room.
-    const padTop = PAD.top + (this.width < 620 ? 10 : 0) + (f.padTop ?? 0);
-    const usableH = Math.max(80, this.height - padTop - this.padBottom);
-    const usableW = Math.max(80, this.width - (PAD.side + f.padX) * 2);
+    const padTop = this.compact ? 8 : PAD.top + (this.width < 620 ? 10 : 0) + (f.padTop ?? 0) + this.padLegend;
+    const padBottom = this.compact ? 8 : this.padBottom;
+    const usableH = Math.max(this.compact ? 40 : 80, this.height - padTop - padBottom);
+    const usableW = Math.max(80, this.width - (this.compact ? 8 : PAD.side + f.padX) * 2);
     const spanH = f.box.h * (this.height / usableH);
     const spanW = (f.box.w * (this.width / usableW)) / (this.width / this.height);
     if (this.trueScale) {
@@ -446,7 +470,7 @@ export class Stage {
         tall && f.focus ? f.focus[1] : f.box.cy,
         f.cz ?? 0,
       );
-      this.lift = (this.padBottom - padTop) / 2;
+      this.lift = (padBottom - padTop) / 2;
       return;
     } else {
       this.goal.az = f.azimuth;
@@ -454,17 +478,16 @@ export class Stage {
       this.goal.span = Math.max(spanH, spanW) * 1.03;
     }
     this.goal.target.set(f.box.cx, f.box.cy, f.cz ?? 0);
-    this.lift = (this.padBottom - padTop) / 2;
+    this.lift = (padBottom - padTop) / 2;
   }
 
   private theme(): void {
     const css = getComputedStyle(this.canvas);
     const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-    const you = token('--you', '#257de0');
-    const ref = token('--ref', '#f47230');
-    this.kit.ghost.uniforms.tint.value.set(ref);
+    const [you, ...refs] = WHO.map((w, i) => token(`--${w}`, FALLBACK[i]));
+    this.kit.ghost.uniforms.tint.value.set(refs[0]);
     this.guides.setColor(token('--ink', '#121a20'));
-    this.exhibit?.theme({ you, ref, canal: token('--canal', '#bf4a74') });
+    this.exhibit?.theme({ you, ref: refs[0], refs, canal: token('--canal', '#bf4a74') });
   }
 
   private resize(): void {

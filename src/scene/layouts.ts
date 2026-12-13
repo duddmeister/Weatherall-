@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import type { Guides } from './guides';
+import { WHO, type Guides } from './guides';
 import { CANAL } from '../data/vagina';
 import { sight } from '../lib/sight';
 import { len, type Unit } from '../lib/units';
@@ -49,8 +49,9 @@ export interface Placement {
 }
 
 export interface Layout {
-  poses: [Pose, Pose];
-  slices: [Vector3, Vector3] | null;
+  /** One pose for each model the view shows: the person's own first, then what it is compared against. */
+  poses: Pose[];
+  slices: Vector3[] | null;
   /** The rectangle, in the plane facing the viewer, that must stay in frame. */
   box: { cx: number; cy: number; w: number; h: number };
   /** Pixels to keep clear on each side for value labels that sit outside the box. */
@@ -79,7 +80,7 @@ export interface Layout {
    * A model that is shown turned as a whole, as if seen from somewhere else: where its own
    * space sits in the scene. Its pose is then given in that space, where down is still down.
    */
-  turn?: [Placement | null, Placement | null];
+  turn?: (Placement | null)[];
   /** Both models are the person's own, at the same size. */
   twin?: boolean;
   /** The models are fixed to a plate at the side, as a body seen in profile. */
@@ -92,12 +93,22 @@ export const MOUNT = 0.4;
 
 const v = (x: number, y: number, z = 0) => new Vector3(x, y, z);
 
+/** The views that can show every comparison at once. The others show the person's own model and the first comparison. */
+export const SHOWS_ALL: ViewId[] = ['side', 'stack', 'girth'];
+
 /**
- * Where everything goes for a view. With `hanging`, the standing views hang the
- * models from a rail instead, the way a soft penis actually sits.
+ * Where everything goes for a view. `sizes` is the person's own model and then each one it is
+ * compared against. With `hanging`, the standing views hang the models from a rail instead, the
+ * way a soft penis actually sits.
  */
-export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, angle = 0, ownDepth: number | null = null): Layout {
+export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angle = 0, ownDepth: number | null = null): Layout {
+  const [a, b] = sizes;
   if (view === 'own') return ownLayout(a, angle);
+  if (sizes.length > 2) {
+    if (view === 'side') return rowLayout(sizes, hanging);
+    if (view === 'stack') return pileLayout(sizes);
+    if (view === 'girth') return cutLayout(sizes);
+  }
 
   const maxL = Math.max(a.length, b.length);
   const maxR = Math.max(a.reach, b.reach);
@@ -355,6 +366,136 @@ export function computeLayout(view: ViewId, a: Size, b: Size, hanging = false, a
       g.dimension(v(s - b.half, wb), v(s + b.half, wb), v(0, 0.8), t`${len(b.half * 2, unit)} wide`, 'ref');
       g.label(v(-s, top + 2.2), t`${len(a.girth, unit)} around`, 'you');
       g.label(v(s, top + 2.2), t`${len(b.girth, unit)} around`, 'ref');
+    },
+  };
+}
+
+/** Each value sits over its own model, alternately in two rows, so that neighbours on a narrow screen never run into each other. */
+const tiered = (i: number) => (i % 2 ? -40 : -15);
+
+/** Three or more in a row, standing or hanging, with the scale at the left and each length over its model. */
+function rowLayout(m: Size[], hanging: boolean): Layout {
+  const n = m.length;
+  const maxL = Math.max(...m.map((x) => x.length));
+  const maxR = Math.max(...m.map((x) => x.reach));
+  const maxEnd = Math.max(...m.map((x) => x.length + x.over));
+  const rulerLength = Math.ceil(maxL + 0.4) + 0.01;
+  // Closer together than a pair stands: there are more of them to fit.
+  const pitch = 2 * Math.max(maxR + 0.7, Math.max(...m.map((x) => x.sacD)) * 1.5 + 0.45);
+  const xs = m.map((_, i) => (i - (n - 1) / 2) * pitch);
+  const scale = xs[0] - maxR - 1.5;
+  const left = scale - 1.5;
+  const right = xs[n - 1] + maxR + 0.9;
+  if (hanging) {
+    const y0 = Math.max(maxEnd + 1.6, Math.max(...m.map((x) => x.sacH + 0.55 * x.sacD)) + 0.9);
+    const down = v(0, -1);
+    const under = v(0, 0, -1);
+    const h = y0 + 1.8;
+    return {
+      poses: xs.map((x) => ({ base: v(x, y0), dir: down, under, front: v(0, 0, 1) })),
+      slices: null,
+      box: { cx: (left + right) / 2, cy: h / 2, w: right - left, h },
+      padX: 14,
+      padTop: 50,
+      azimuth: 0.14,
+      polar: 1.45,
+      ghost: false,
+      collide: true,
+      stand: 0,
+      rail: y0 + MOUNT + 0.22,
+      focus: [xs[0], y0 - m[0].length / 2],
+      draw(g, unit) {
+        g.ruler(v(scale, y0), down, v(-1, 0), rulerLength, unit);
+        m.forEach((x, i) => g.label(v(xs[i], y0 + MOUNT + 0.6), len(x.length, unit), WHO[i], 'c', 0, tiered(i)));
+      },
+    };
+  }
+  const lift = Math.max(...m.map((x) => x.sacH - 0.55 * x.sacD)) + 0.5;
+  const y0 = MOUNT + lift;
+  const up = v(0, 1);
+  const under = v(0, 0, 1);
+  const h = maxEnd + 2 + lift;
+  return {
+    poses: xs.map((x) => ({ base: v(x, y0), dir: up, under })),
+    slices: null,
+    box: { cx: (left + right) / 2, cy: h / 2 - 0.3, w: right - left, h },
+    padX: 14,
+    padTop: 50,
+    azimuth: 0.14,
+    polar: 1.42,
+    ghost: false,
+    collide: true,
+    stand: lift,
+    floor: y0,
+    focus: [xs[0], y0 + m[0].length / 2],
+    draw(g, unit) {
+      g.ruler(v(scale, y0), up, v(-1, 0), rulerLength, unit);
+      // All in one band above the tallest, where no label lands on a neighbour's shaft.
+      m.forEach((x, i) => g.label(v(xs[i], y0 + maxEnd + 0.3), len(x.length, unit), WHO[i], 'c', 0, tiered(i)));
+    },
+  };
+}
+
+/** Three or more lying one above the other, bases in line, the person's own at the top. */
+function pileLayout(m: Size[]): Layout {
+  const n = m.length;
+  const maxL = Math.max(...m.map((x) => x.length));
+  const maxEnd = Math.max(...m.map((x) => x.length + x.over));
+  const hang = (x: Size) => 0.52 * x.reach + x.sacH;
+  const x0 = -maxL / 2;
+  const dir = v(1, 0);
+  const under = v(0, -1);
+  // From the bottom up, each with room under it for what hangs.
+  const ys: number[] = new Array(n);
+  let y = 1.9;
+  for (let i = n - 1; i >= 0; i--) {
+    y += hang(m[i]);
+    ys[i] = y;
+    y += m[i].reach + 0.9;
+  }
+  const h = y + 0.6;
+  return {
+    poses: ys.map((yy) => ({ base: v(x0, yy), dir, under })),
+    slices: null,
+    box: { cx: (maxEnd - maxL) / 2, cy: h / 2, w: maxEnd + 3, h },
+    // The lengths are written in a column down the right, clear of the models however small they are drawn.
+    padX: 46,
+    azimuth: 0.16,
+    polar: 1.47,
+    ghost: false,
+    collide: true,
+    stand: 0,
+    focus: [x0 + m[0].length / 2, ys[0]],
+    draw(g, unit) {
+      g.ruler(v(x0, 0.95), dir, v(0, -1), Math.ceil(maxL + 0.4) + 0.01, unit);
+      const column = x0 + maxEnd + 0.4;
+      m.forEach((x, i) => g.label(v(column, ys[i]), len(x.length, unit), WHO[i], 'r'));
+    },
+  };
+}
+
+/** Three or more cut faces standing in a row, each with its girth over it. */
+function cutLayout(m: Size[]): Layout {
+  const n = m.length;
+  const half = Math.max(...m.map((x) => x.half));
+  const pitch = 2 * (half + 0.75);
+  const xs = m.map((_, i) => (i - (n - 1) / 2) * pitch);
+  const top = Math.max(...m.map((x) => x.below + x.above));
+  const side: Pose = { base: v(0, MOUNT), dir: v(0, 1), under: v(0, 0, -1) };
+  return {
+    poses: xs.map((x) => ({ ...side, base: v(x, MOUNT) })),
+    slices: xs.map((x, i) => v(x, m[i].below)),
+    box: { cx: 0, cy: top / 2 + 0.5, w: (n - 1) * pitch + 2 * half + 1.6, h: top + 2.4 },
+    padX: 0,
+    padTop: 50,
+    azimuth: 0.2,
+    polar: 1.49,
+    ghost: false,
+    collide: false,
+    stand: 0,
+    draw(g, unit) {
+      m.forEach((x, i) => g.label(v(xs[i], top + 0.5), len(x.girth, unit), WHO[i], 'c', 0, tiered(i)));
+      g.label(v(0, 0), t('Girth'), 'note', 'c', 0, 14);
     },
   };
 }

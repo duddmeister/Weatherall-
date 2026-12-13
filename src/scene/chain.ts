@@ -274,7 +274,8 @@ export function substep(chains: Chain[], collisions: boolean): void {
   for (const c of chains) c.integrate();
   for (let it = 0; it < ITERATIONS; it++) {
     for (const c of chains) c.solve();
-    if (collisions && chains.length === 2) collide(chains[0], chains[1]);
+    // Each against its neighbour: they stand in a row, so no others can meet.
+    if (collisions) for (let i = 0; i + 1 < chains.length; i++) collide(chains[i], chains[i + 1]);
   }
   for (const c of chains) c.finish();
 }

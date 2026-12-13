@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { Guides } from './guides';
+import { WHO, type Guides } from './guides';
 import type { Drag, Exhibit, Frame, Kit } from './stage';
 import { Torso } from './torso';
 import { breastVolume, EVEN, type BustForm, type BustSize } from './torso-shape';
-import { len, type Unit } from '../lib/units';
+import { len, num, type Unit } from '../lib/units';
 import { t } from '../i18n';
 
 export type BustView = 'front' | 'profile' | 'facing' | 'overlay' | 'above';
@@ -16,10 +16,14 @@ export const BUST_VIEWS: { id: BustView; label: string }[] = [
   { id: 'above', label: t('From above') },
 ];
 
+/** The views that can show every comparison at once. The others show the person's own model and the first comparison. */
+export const BUST_SHOWS_ALL: BustView[] = ['front', 'profile', 'above'];
+
 export interface BustData {
   user: BustSize;
-  ref: BustSize;
-  /** Applies to the user's model only; the reference stays even. */
+  /** What it is compared against, the main one first: one to six. */
+  refs: BustSize[];
+  /** Applies to the user's model only; the others stay even. */
   form: BustForm;
   unit: Unit;
   view: BustView;
@@ -57,6 +61,8 @@ interface Rig {
   omega: number;
   reach: number;
   dirty: boolean;
+  /** Not yet shown in the view in use: when it is, it starts in its place. */
+  fresh: boolean;
 }
 
 const spring = (): Spring => ({
@@ -66,14 +72,18 @@ const spring = (): Spring => ({
   held: false,
 });
 
-/** Two chest models, yours and the reference, with breasts that give when touched. */
+/** Chest models, yours and whatever it is compared against, with breasts that give when touched. */
 export class BustExhibit implements Exhibit {
   readonly root = new THREE.Group();
   revision = 0;
   viewKey = '';
   onChange: (() => void) | null = null;
 
-  private readonly rigs: [Rig, Rig];
+  /** The person's own model first, then one for each comparison. More are made as they are needed. */
+  private readonly rigs: Rig[] = [];
+  /** The rigs the view in use shows. */
+  private live: Rig[] = [];
+  private colors = { you: '#257de0', refs: ['#f47230'] };
   private readonly skin: THREE.MeshPhysicalMaterial;
   /** The overlay shell, thinner-edged than the shared one: these models have far more surface. */
   private readonly ghost: THREE.ShaderMaterial;
@@ -81,23 +91,31 @@ export class BustExhibit implements Exhibit {
   private data: BustData | null = null;
   private layout: Frame | null = null;
   private marks: ((g: Guides, unit: Unit) => void) | null = null;
-  private readonly shown = { uu: 0, ub: 0, ru: 0, rb: 0 };
+  /** The sizes as drawn, which glide toward the ones asked for: the person's own, then each comparison. */
+  private readonly shown: BustSize[] = [];
   private first = true;
   private acc = 0;
 
-  constructor(kit: Kit) {
+  constructor(private readonly kit: Kit) {
     this.skin = kit.skin(0.52, 0, 0.3, true);
     this.ghost = kit.ghost.clone();
     this.ghost.uniforms.power.value = 3.4;
     this.ghost.uniforms.floor.value = 0.06;
-    const rig = (): Rig => {
-      const torso = new Torso(this.skin, this.tape);
+    this.ensure(2);
+  }
+
+  /** Make models until there are `count` of them. */
+  private ensure(count: number): void {
+    while (this.rigs.length < count) {
+      // The two that are always there are drawn in full; further ones, seen smaller, more lightly.
+      const torso = new Torso(this.skin, this.tape, this.rigs.length < 2 ? 'full' : 'light');
       const group = new THREE.Group();
       group.add(torso.mesh, torso.tapes);
-      const plinth = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
+      const plinth = new THREE.Mesh(this.kit.disc, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
       plinth.castShadow = true;
       this.root.add(group, plinth);
-      return {
+      if (this.data) torso.setTone(this.data.tone);
+      this.rigs.push({
         torso,
         group,
         plinth,
@@ -112,14 +130,16 @@ export class BustExhibit implements Exhibit {
         omega: 16,
         reach: 2,
         dirty: true,
-      };
-    };
-    this.rigs = [rig(), rig()];
+        fresh: true,
+      });
+    }
+    this.paint();
   }
 
   set(data: BustData): void {
     const prev = this.data;
     this.data = data;
+    this.ensure(1 + Math.max(1, data.refs.length));
     if (!prev || prev.tone !== data.tone) {
       for (const r of this.rigs) {
         r.torso.setTone(data.tone);
@@ -127,22 +147,27 @@ export class BustExhibit implements Exhibit {
       }
     }
     this.viewKey = data.view;
-    if (this.first) {
-      this.shown.uu = data.user.under;
-      this.shown.ub = data.user.bust;
-      this.shown.ru = data.ref.under;
-      this.shown.rb = data.ref.bust;
-    }
+    // One that has just been added appears at its size; only a change to one glides.
+    const wanted = [data.user, ...data.refs];
+    if (this.first) this.shown.length = 0;
+    while (this.shown.length < wanted.length) this.shown.push({ ...wanted[this.shown.length] });
+    this.shown.length = wanted.length;
     this.arrange();
     this.onChange?.();
   }
 
-  theme(colors: { you: string; ref: string }): void {
-    (this.rigs[0].plinth.material as THREE.MeshStandardMaterial).color.set(colors.you);
-    (this.rigs[1].plinth.material as THREE.MeshStandardMaterial).color.set(colors.ref);
-    this.ghost.uniforms.tint.value.set(colors.ref);
+  theme(colors: { you: string; refs: string[] }): void {
+    this.colors = { you: colors.you, refs: colors.refs };
+    this.paint();
+    this.ghost.uniforms.tint.value.set(colors.refs[0]);
     const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
     if (ink) this.tape.color.set(ink);
+  }
+
+  /** Each model's base is in its owner's colour. */
+  private paint(): void {
+    const { you, refs } = this.colors;
+    this.rigs.forEach((r, i) => (r.plinth.material as THREE.MeshStandardMaterial).color.set(i === 0 ? you : (refs[i - 1] ?? refs[0])));
   }
 
   frame(): Frame | null {
@@ -157,12 +182,11 @@ export class BustExhibit implements Exhibit {
   private arrange(): void {
     const d = this.data;
     if (!d) return;
-    const s = this.shown;
-    const sizes: BustSize[] = [
-      { under: s.uu, bust: s.ub },
-      { under: s.ru, bust: s.rb },
-    ];
-    this.rigs.forEach((r, i) => {
+    const sizes = this.shown;
+    // Three of the views can show every comparison; the other two are about a pair.
+    const count = BUST_SHOWS_ALL.includes(d.view) ? sizes.length : 2;
+    this.live = this.rigs.slice(0, count);
+    this.live.forEach((r, i) => {
       const before = r.torso.shape;
       r.torso.setShape(sizes[i], i === 0 ? d.form : EVEN);
       if (r.torso.shape !== before) {
@@ -175,43 +199,54 @@ export class BustExhibit implements Exhibit {
       r.torso.tapes.visible = d.guides;
     });
 
-    const [a, b] = [this.rigs[0].torso, this.rigs[1].torso];
-    const W = Math.max(a.halfWidth, b.halfWidth);
-    const F = Math.max(a.front, b.front);
-    const K = Math.max(a.back, b.back);
-    const H = Math.max(a.height, b.height) + PLINTH;
-    const gap = 2.4;
+    const all = this.live.map((r) => r.torso);
+    const [a, b] = all;
+    const W = Math.max(...all.map((x) => x.halfWidth));
+    const F = Math.max(...all.map((x) => x.front));
+    const K = Math.max(...all.map((x) => x.back));
+    const H = Math.max(...all.map((x) => x.height)) + PLINTH;
+    const many = count > 2;
+    const gap = many ? 1.4 : 2.4;
     const ghost = d.view === 'overlay';
     const place = (i: number, x: number, yaw: number) => {
       this.rigs[i].goalPos.set(x, 0, 0);
       this.rigs[i].goalYaw = yaw;
     };
-    /** The two values for one model, stacked above the point `at`. */
+    /** The two values for one model, stacked above the point `at`. With several models, one short label each, in two tiers. */
     const chips = (g: Guides, unit: Unit, i: number, at: THREE.Vector3, anchor: 'c' | 'l' | 'r' = 'c') => {
-      const kind = i === 0 ? 'you' : 'ref';
       const z = sizes[i];
-      g.label(at, t`${len(z.bust, unit)} bust`, kind, anchor, 0, -42);
-      g.label(at, t`${len(z.under, unit)} under`, kind, anchor, 0, -16);
+      if (many) {
+        g.label(at, `${num(z.under, unit)} / ${num(z.bust, unit)}`, WHO[i], anchor, 0, i % 2 ? -40 : -15);
+        return;
+      }
+      g.label(at, t`${len(z.bust, unit)} bust`, WHO[i], anchor, 0, -42);
+      g.label(at, t`${len(z.under, unit)} under`, WHO[i], anchor, 0, -16);
     };
-    const top = (i: number) => this.rigs[i].torso.height + PLINTH + 0.4;
-    const common = { padX: 0, padTop: 64 };
+    /** What the short labels are, written once under the row. */
+    const key = (g: Guides, unit: Unit, at: THREE.Vector3) => {
+      if (many) g.label(at, t`under-bust / bust, ${unit}`, 'note', 'c', 0, 14);
+    };
+    const top = (i: number) => (many ? H + 0.4 : this.rigs[i].torso.height + PLINTH + 0.4);
+    // With several, the outermost labels need a little room at the sides.
+    const common = { padX: many ? 26 : 0, padTop: many ? 54 : 64 };
 
     if (d.view === 'front' || d.view === 'above') {
-      const x = W + gap / 2;
-      place(0, -x, 0);
-      place(1, x, 0);
+      const pitch = 2 * W + gap;
+      const xs = all.map((_, i) => (i - (count - 1) / 2) * pitch);
+      xs.forEach((x, i) => place(i, x, 0));
+      const w = count * 2 * W + (count - 1) * gap + 2;
       if (d.view === 'front') {
         this.layout = {
           ...common,
-          box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: H + 1 },
+          box: { cx: 0, cy: H / 2, w, h: H + 1 },
           // At real size, start on a breast: the whole model is far wider than a phone.
-          focus: [-x + a.peaks[0].x, PLINTH + a.peaks[0].y],
-          azimuth: 0.12,
+          focus: [xs[0] + a.peaks[0].x, PLINTH + a.peaks[0].y],
+          azimuth: many ? 0.06 : 0.12,
           polar: 1.45,
         };
         this.marks = (g, unit) => {
-          chips(g, unit, 0, new THREE.Vector3(-x, top(0), 0));
-          chips(g, unit, 1, new THREE.Vector3(x, top(1), 0));
+          xs.forEach((x, i) => chips(g, unit, i, new THREE.Vector3(x, top(i), 0)));
+          key(g, unit, new THREE.Vector3(0, 0, F));
         };
       } else {
         // Looking down over the shoulders from in front, as one looks down at oneself in a mirror:
@@ -219,26 +254,46 @@ export class BustExhibit implements Exhibit {
         const tilt = 0.55;
         this.layout = {
           ...common,
-          box: { cx: 0, cy: H / 2, w: 4 * W + gap + 2, h: H * Math.sin(tilt) + (F + K) * Math.cos(tilt) + 2 },
+          box: { cx: 0, cy: H / 2, w, h: H * Math.sin(tilt) + (F + K) * Math.cos(tilt) + 2 },
           cz: (F - K) / 2,
           azimuth: 0,
           polar: tilt,
         };
         this.marks = (g, unit) => {
-          chips(g, unit, 0, new THREE.Vector3(-x, H, -K - 0.4));
-          chips(g, unit, 1, new THREE.Vector3(x, H, -K - 0.4));
+          xs.forEach((x, i) => chips(g, unit, i, new THREE.Vector3(x, H, -K - 0.4)));
+          key(g, unit, new THREE.Vector3(0, 0, F));
         };
       }
-    } else if (d.view === 'profile' || d.view === 'facing') {
-      // Turned side-on. In profile both look the same way; face to face they look at each other.
-      const facing = d.view === 'facing';
-      const g0 = facing ? 1.2 : 3.6;
-      const right = facing ? [b.front, b.back] : [b.back, b.front];
-      const total = a.back + a.front + g0 + right[0] + right[1];
+    } else if (d.view === 'profile') {
+      // Turned side-on, all looking the same way, one behind the next.
+      const g0 = many ? 2.2 : 3.6;
+      const total = all.reduce((sum, x) => sum + x.back + x.front, 0) + (count - 1) * g0;
+      const cs: number[] = [];
+      let x = -total / 2;
+      for (const m of all) {
+        cs.push(x + m.back);
+        x += m.back + m.front + g0;
+      }
+      cs.forEach((c, i) => place(i, c, Math.PI / 2));
+      this.layout = {
+        ...common,
+        box: { cx: 0, cy: H / 2, w: total + 2, h: H + 1 },
+        focus: [cs[0] + a.peaks[0].z, PLINTH + a.peaks[0].y],
+        azimuth: 0.1,
+        polar: 1.47,
+      };
+      this.marks = (g, unit) => {
+        cs.forEach((c, i) => chips(g, unit, i, new THREE.Vector3(c + (all[i].front - all[i].back) / 2, top(i), 0)));
+        key(g, unit, new THREE.Vector3(0, 0, W));
+      };
+    } else if (d.view === 'facing') {
+      // Turned side-on and looking at each other.
+      const g0 = 1.2;
+      const total = a.back + a.front + g0 + b.front + b.back;
       const c0 = -total / 2 + a.back;
-      const c1 = c0 + a.front + g0 + right[0];
+      const c1 = c0 + a.front + g0 + b.front;
       place(0, c0, Math.PI / 2);
-      place(1, c1, facing ? -Math.PI / 2 : Math.PI / 2);
+      place(1, c1, -Math.PI / 2);
       this.layout = {
         ...common,
         box: { cx: 0, cy: H / 2, w: total + 2, h: H + 1 },
@@ -248,7 +303,7 @@ export class BustExhibit implements Exhibit {
       };
       this.marks = (g, unit) => {
         chips(g, unit, 0, new THREE.Vector3(c0 + (a.front - a.back) / 2, top(0), 0));
-        chips(g, unit, 1, new THREE.Vector3(c1 + ((facing ? -1 : 1) * (b.front - b.back)) / 2, top(1), 0));
+        chips(g, unit, 1, new THREE.Vector3(c1 - (b.front - b.back) / 2, top(1), 0));
       };
     } else {
       place(0, 0, 0);
@@ -262,6 +317,12 @@ export class BustExhibit implements Exhibit {
     }
 
     this.rigs.forEach((r, i) => {
+      const on = i < count;
+      r.group.visible = r.plinth.visible = on;
+      if (!on) {
+        r.fresh = true;
+        return;
+      }
       const ghosted = ghost && i === 1;
       r.torso.mesh.material = ghosted ? this.ghost : this.skin;
       r.torso.mesh.castShadow = !ghosted;
@@ -270,16 +331,17 @@ export class BustExhibit implements Exhibit {
       const grow = ghosted ? 0.7 : 0;
       const sh = r.torso.shape;
       r.plinth.scale.set(sh.a * 0.9 + 0.9 + grow, ghosted ? PLINTH * 0.6 : PLINTH, sh.b * 0.93 + 0.9 + grow);
-    });
-    this.revision++;
-
-    if (this.first) {
-      for (const r of this.rigs) {
+      // One that has just come into view starts in its place: it does not fly in from wherever it was last.
+      if (r.fresh || this.first) {
         r.pos.copy(r.goalPos);
         r.yaw = r.goalYaw;
         r.lastPos.copy(r.pos);
+        r.lastVel.set(0, 0, 0);
+        r.dirty = true;
       }
-    }
+      r.fresh = false;
+    });
+    this.revision++;
     this.first = false;
   }
 
@@ -289,23 +351,24 @@ export class BustExhibit implements Exhibit {
     let busy = false;
 
     // Sizes glide to their new values.
-    const s = this.shown;
     const k = still ? 1 : 1 - Math.exp(-dt * 14);
     const glide = (cur: number, to: number) => (Math.abs(to - cur) < 0.01 ? to : cur + (to - cur) * k);
-    const next = {
-      uu: glide(s.uu, d.user.under),
-      ub: glide(s.ub, d.user.bust),
-      ru: glide(s.ru, d.ref.under),
-      rb: glide(s.rb, d.ref.bust),
-    };
-    if (next.uu !== s.uu || next.ub !== s.ub || next.ru !== s.ru || next.rb !== s.rb) {
-      Object.assign(s, next);
+    let moved = false;
+    [d.user, ...d.refs].forEach((to, i) => {
+      const s = this.shown[i];
+      const under = glide(s.under, to.under);
+      const bust = glide(s.bust, to.bust);
+      if (under !== s.under || bust !== s.bust) moved = true;
+      s.under = under;
+      s.bust = bust;
+    });
+    if (moved) {
       this.arrange();
       busy = true;
     }
 
     const kp = still ? 1 : 1 - Math.exp(-dt * 7);
-    for (const r of this.rigs) {
+    for (const r of this.live) {
       // Models travel and turn to their places.
       if (r.pos.distanceToSquared(r.goalPos) > 1e-5 || Math.abs(r.yaw - r.goalYaw) > 1e-3) {
         r.pos.lerp(r.goalPos, kp);
@@ -342,7 +405,7 @@ export class BustExhibit implements Exhibit {
     this.acc += dt;
     while (this.acc >= STEP) {
       this.acc -= STEP;
-      for (const r of this.rigs) {
+      for (const r of this.live) {
         for (const sp of r.springs) {
           if (sp.held) {
             const follow = 1 - Math.exp(-STEP * 30);
@@ -364,7 +427,7 @@ export class BustExhibit implements Exhibit {
       }
     }
 
-    for (const r of this.rigs) {
+    for (const r of this.live) {
       const [l, rt] = r.springs;
       const moving =
         l.held || rt.held || l.q.lengthSq() + rt.q.lengthSq() > 1e-6 || l.v.lengthSq() + rt.v.lengthSq() > 1e-3;
@@ -382,7 +445,7 @@ export class BustExhibit implements Exhibit {
   }
 
   nudge(_camera: THREE.Camera, strength: number): void {
-    this.rigs.forEach((r, i) => {
+    this.live.forEach((r, i) => {
       r.springs.forEach((sp, j) => {
         sp.v.y -= 22 * strength * (0.6 + 0.12 * r.torso.shape.projection);
         sp.v.x += (j === 0 ? 1 : -1) * (i === 0 ? 1 : -1) * 6 * strength;
@@ -392,12 +455,12 @@ export class BustExhibit implements Exhibit {
 
   pick(raycaster: THREE.Raycaster, camera: THREE.Camera): Drag | null {
     const hits = raycaster.intersectObjects(
-      this.rigs.map((r) => r.torso.mesh),
+      this.live.map((r) => r.torso.mesh),
       false,
     );
     const hit = hits.find((h) => (h.object as THREE.Mesh).material !== this.ghost) ?? hits[0];
     if (!hit || !hit.face) return null;
-    const rig = this.rigs.find((r) => r.torso.mesh === hit.object)!;
+    const rig = this.live.find((r) => r.torso.mesh === hit.object)!;
     const side = rig.torso.sideOf(hit.face.a) || rig.torso.sideOf(hit.face.b) || rig.torso.sideOf(hit.face.c);
     if (side === 0) return null;
     const sp = rig.springs[side === 1 ? 0 : 1];

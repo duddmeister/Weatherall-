@@ -38,8 +38,8 @@ export interface Mode {
   view(): string;
   setView(id: string): void;
   hint(): string;
-  /** Legend text for the reference model. */
-  referenceLabel(): string;
+  /** The names of the models being compared against that the view in use shows, in order, safe to put in markup. */
+  legend(): string[];
   /** A line or two saying what a picture of the comparison shows. */
   caption(): string[];
   /** Build the cards once. */

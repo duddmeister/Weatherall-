@@ -14,12 +14,15 @@ import { condomFit, depthShare, growth, GROWER_GAIN_CM, insideFit, widthFit } fr
 import { pointing, sight } from '../lib/sight';
 import { cylinderVolume, percentDiff, percentile, percentileLabel } from '../lib/stats';
 import { fixed, len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
-import { VIEWS, type ViewId } from '../scene/layouts';
+import { SHOWS_ALL, VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
-import { clamp, DEPTH_LIMITS, LIMITS, type Compare, type Measurement } from '../state';
+import { clamp, DEPTH_LIMITS, LIMITS, MOST_EXTRAS, type Compare, type Measurement, type PenisExtra } from '../state';
 import {
   differenceRows,
   escapeHtml,
+  ExtrasList,
+  type ExtraChoices,
+  type ExtraRow,
   historyOf,
   share,
   mark,
@@ -30,7 +33,7 @@ import {
   SavedCard,
   Slide,
   studyMeta,
-  TapeField,
+  SizeField,
 } from '../ui/kit';
 import { ART } from '../ui/art';
 import { renderWidths } from '../ui/chart';
@@ -56,6 +59,13 @@ const HOLD = 1.1;
 const FALL = 2.2;
 const REST = 0.9;
 
+/** Something the person's own is compared against: what to call it, its size, and how its model is drawn. */
+interface Versus {
+  name: string;
+  m: Measurement;
+  cut: boolean;
+}
+
 export class PenisMode implements Mode {
   readonly id = 'penis';
   readonly label = t('Penis');
@@ -63,9 +73,10 @@ export class PenisMode implements Mode {
   readonly exhibit: PairExhibit | null;
 
   private root!: HTMLElement;
-  private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
+  private fields!: { length: SizeField; girth: SizeField; refLength: SizeField; refGirth: SizeField };
   private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide; depth: Slide; fore: Slide };
   private saved!: SavedCard;
+  private extras!: ExtrasList;
 
   /** The play control for the flaccid-to-erect view, which sits over the models. */
   private readonly scrub = {
@@ -108,6 +119,12 @@ export class PenisMode implements Mode {
   }
 
   hint(): string {
+    // With more than one comparison, say so when the view can only show one of them.
+    const only = this.s.extras.length > 0 && this.showing() === 1 ? ` ${t('This view shows the first comparison only.')}` : '';
+    return this.say() + only;
+  }
+
+  private say(): string {
     if (this.s.view === 'rise') return t('Press play, or drag the slider.');
     if (this.s.view === 'inside') {
       return this.s.depth === null
@@ -118,11 +135,33 @@ export class PenisMode implements Mode {
     return this.s.view === 'girth' ? t('Drag to turn the view.') : t('Drag a model to bend it. Drag around it to turn the view.');
   }
 
-  referenceLabel(): string {
+  legend(): string[] {
+    return this.versus()
+      .slice(0, this.showing())
+      .map((x) => escapeHtml(x.name));
+  }
+
+  /** What one of the further comparisons comes to in the state in use. */
+  private extra(e: PenisExtra): Versus {
+    if (e.kind === 'custom') return { name: e.label ?? t('Custom size'), m: e.sizes[this.s.firmness], cut: e.cut };
+    const ref = resolveReference(e.study, this.s.firmness);
+    return { name: t`${ref.study.label} average`, m: { length: ref.length.mean, girth: ref.girth.mean }, cut: e.cut };
+  }
+
+  /** Everything the person's own is being compared against, the main one first. */
+  private versus(): Versus[] {
+    const s = this.s;
+    const ref = this.reference();
+    const name = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
+    return [{ name, m: this.target(ref), cut: s.refCut }, ...s.extras.map((e) => this.extra(e))];
+  }
+
+  /** How many of them the view in use shows: all, the first, or none. */
+  private showing(): number {
+    const view = this.s.view;
     // Two of the views show the person's own model only.
-    if (this.s.view === 'rise' || this.s.view === 'own') return '';
-    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : t('Custom size');
-    return t`${this.reference().study.label} average`;
+    if (view === 'rise' || view === 'own') return 0;
+    return SHOWS_ALL.includes(view) ? 1 + this.s.extras.length : 1;
   }
 
   caption(): string[] {
@@ -135,8 +174,12 @@ export class PenisMode implements Mode {
       const seen = sight(mine.length, pointing(s.firmness, s.angle));
       return [t`You, ${STATE[s.firmness]}: ${say(mine)}`, t`Looking down, it looks ${len(seen.looks, u)} long`];
     }
-    const versus = this.s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${this.reference().study.label} average`;
-    return [t`You, ${STATE[s.firmness]}: ${say(s.sizes[s.firmness])}`, `${versus}: ${say(this.target(this.reference()))}`];
+    return [
+      t`You, ${STATE[s.firmness]}: ${say(s.sizes[s.firmness])}`,
+      ...this.versus()
+        .slice(0, this.showing())
+        .map((x) => `${x.name}: ${say(x.m)}`),
+    ];
   }
 
   // ── Flaccid to erect: one loop is rise, hold, fall, hold ────────────────
@@ -200,7 +243,6 @@ export class PenisMode implements Mode {
           <button type="button" data-v="stretched">Stretched</button>
         </div>
         <div class="fields" data-fields></div>
-        <p class="tape-key"><i class="notch"></i> marks what you are comparing against</p>
         <div class="seg" role="group" aria-label="Circumcision" data-cut>
           <button type="button" data-v="cut">Circumcised</button>
           <button type="button" data-v="uncut">Uncircumcised</button>
@@ -238,12 +280,19 @@ export class PenisMode implements Mode {
         <p class="note" data-custom-note hidden>Percentiles further down still come from a study:</p>
         <select data-study aria-label="Reference study"></select>
         <div class="study" data-meta></div>
+        <div class="seg" role="group" aria-label="Whether the comparison is shown circumcised" data-ref-cut>
+          <button type="button" data-v="cut">Circumcised</button>
+          <button type="button" data-v="uncut">Uncircumcised</button>
+        </div>
+        <p class="fine">How the model you compare against is drawn. It need not match yours, and it changes no numbers.</p>
+        <div data-extras></div>
       </section>
 
       <section class="card" aria-labelledby="p-diff">
         <h2 id="p-diff">The difference</h2>
         <div class="cmp" data-cmp></div>
         <p class="fine">Volume treats each as a cylinder: length × girth² ÷ 4π.</p>
+        <div data-all hidden></div>
       </section>
 
       <section class="card" aria-labelledby="p-pct">
@@ -328,6 +377,8 @@ export class PenisMode implements Mode {
           s.penis.custom = structuredClone(e.penis.sizes);
           s.penis.customLabel = e.name;
           s.penis.compare = 'custom';
+          // A saved set says whether it was circumcised: show it as it was.
+          s.penis.refCut = e.penis.cut;
         }),
       onDelete: (id) => this.app.update((s) => (s.saved = s.saved.filter((x) => x.id !== id))),
       onShare: (id) => {
@@ -357,10 +408,10 @@ export class PenisMode implements Mode {
         s.penis.customLabel = null;
       });
     this.fields = {
-      length: new TapeField({ id: 'p-len', label: 'Length', tone: 'you', onInput: setMine('length') }),
-      girth: new TapeField({ id: 'p-girth', label: 'Girth', soft: 'around the middle', tone: 'you', onInput: setMine('girth') }),
-      refLength: new TapeField({ id: 'p-ref-len', label: 'Length', tone: 'ref', onInput: setCustom('length') }),
-      refGirth: new TapeField({ id: 'p-ref-girth', label: 'Girth', tone: 'ref', onInput: setCustom('girth') }),
+      length: new SizeField({ id: 'p-len', label: 'Length', tone: 'you', onInput: setMine('length') }),
+      girth: new SizeField({ id: 'p-girth', label: 'Girth', soft: 'around the middle', tone: 'you', onInput: setMine('girth') }),
+      refLength: new SizeField({ id: 'p-ref-len', label: 'Length', tone: 'ref', onInput: setCustom('length') }),
+      refGirth: new SizeField({ id: 'p-ref-girth', label: 'Girth', tone: 'ref', onInput: setCustom('girth') }),
     };
     this.q('[data-fields]').append(this.fields.length.el, this.fields.girth.el);
 
@@ -460,12 +511,116 @@ export class PenisMode implements Mode {
       }),
     );
     pick(this.q('[data-cut]'), (v) => this.app.update((s) => (s.penis.cut = v === 'cut')));
+    pick(this.q('[data-ref-cut]'), (v) => this.app.update((s) => (s.penis.refCut = v === 'cut')));
+
+    const change = (id: string, with_: (e: PenisExtra, s: App['state']) => void) =>
+      this.app.update((s) => {
+        const e = s.penis.extras.find((x) => x.id === id);
+        if (e) with_(e, s);
+      });
+    this.extras = new ExtrasList({
+      note: t('Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.'),
+      onAdd: () =>
+        this.app.update((s) => {
+          const p = s.penis;
+          if (p.extras.length >= MOST_EXTRAS) return;
+          // Start on a study that is not already on show, if there is one left.
+          const taken = new Set([p.compare === 'study' ? p.study : '', ...p.extras.filter((e) => e.kind === 'study').map((e) => e.study)]);
+          const next = STUDIES.find((st) => !taken.has(st.id) && supports(st, p.firmness)) ?? STUDIES[0];
+          p.extras.push({ id: newId(), kind: 'study', study: next.id, sizes: structuredClone(p.custom), label: null, cut: p.refCut });
+        }),
+      onRemove: (id) => this.app.update((s) => (s.penis.extras = s.penis.extras.filter((e) => e.id !== id))),
+      onChoose: (id, choice) =>
+        change(id, (e, s) => {
+          if (choice.startsWith('study:')) {
+            e.kind = 'study';
+            e.study = choice.slice(6);
+            e.label = null;
+          } else if (choice.startsWith('saved:')) {
+            const set = s.saved.find((x) => x.id === choice.slice(6))?.penis;
+            if (!set) return;
+            e.kind = 'custom';
+            e.sizes = structuredClone(set.sizes);
+            e.label = s.saved.find((x) => x.id === choice.slice(6))!.name;
+            e.cut = set.cut;
+          } else if (choice === 'custom' && e.kind === 'study') {
+            // Start from the average it was showing, so that nothing jumps.
+            for (const f of ['erect', 'flaccid', 'stretched'] as Firmness[]) {
+              const ref = resolveReference(e.study, f);
+              e.sizes[f] = { length: clamp(ref.length.mean, LIMITS[f].length), girth: clamp(ref.girth.mean, LIMITS[f].girth) };
+            }
+            e.kind = 'custom';
+            e.label = null;
+          }
+        }),
+      onField: (id, key, cm) =>
+        change(id, (e, s) => {
+          const f = s.penis.firmness;
+          const k = key as keyof Measurement;
+          e.sizes[f] = { ...e.sizes[f], [k]: clamp(cm, LIMITS[f][k]) };
+          e.label = null;
+        }),
+      onCut: (id, cut) => change(id, (e) => (e.cut = cut)),
+    });
+    this.q('[data-extras]').append(this.extras.el);
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.penis.compare = v as Compare)));
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.penis.study = select.value)));
 
     // The cards are written in English: put them into the language in use, before anything is drawn into them.
     translateDom(panel);
+  }
+
+  /** The rows of further comparisons, and the table that sets every comparison beside yours. */
+  private renderExtras(versus: Versus[]): void {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const f = s.firmness;
+    const limits = LIMITS[f];
+    const sets = this.app.state.saved.filter((e) => e.mode === 'penis' && e.penis);
+    const choices: ExtraChoices[] = [
+      ...studyGroups().map((g) => ({
+        heading: g.heading,
+        items: g.studies.map((st) => {
+          const ok = supports(st, f);
+          return { value: `study:${st.id}`, label: (st.short ?? `${st.label} · ${st.region}`) + (ok ? '' : ` ${t`(no ${STATE[f]} data)`}`), disabled: !ok };
+        }),
+      })),
+      ...(sets.length ? [{ heading: t('Saved sets'), items: sets.map((e) => ({ value: `saved:${e.id}`, label: e.name })) }] : []),
+      { heading: t('Your own numbers'), items: [{ value: 'custom', label: t('Custom size') }] },
+    ];
+    const rows: ExtraRow[] = s.extras.map((e, i) => {
+      const x = versus[i + 1];
+      if (e.kind === 'study') return { id: e.id, choice: `study:${e.study}`, says: t`${len(x.m.length, u)} long, ${len(x.m.girth, u)} around`, cut: e.cut };
+      return {
+        id: e.id,
+        choice: e.label ? 'kept' : 'custom',
+        kept: e.label ?? undefined,
+        fields: [
+          { key: 'length', label: t('Length'), value: x.m.length, limits: limits.length },
+          { key: 'girth', label: t('Girth'), value: x.m.girth, limits: limits.girth },
+        ],
+        cut: e.cut,
+      };
+    });
+    this.extras.update(rows, choices, u, s.extras.length < MOST_EXTRAS);
+
+    const all = this.q('[data-all]');
+    all.hidden = s.extras.length === 0;
+    if (all.hidden) return;
+    const me = s.sizes[f];
+    all.innerHTML = `
+      <h3 class="sub">${t('Every comparison')}</h3>
+      <table class="all">
+        <thead><tr><th></th><th scope="col">${t('Length')}</th><th scope="col">${t('Girth')}</th></tr></thead>
+        <tbody>${versus
+          .map(
+            (x, i) =>
+              `<tr><th scope="row"><i class="sw sw-ref${i ? i + 1 : ''}"></i>${escapeHtml(x.name)}</th><td>${len(x.m.length, u)}<small>${signedLen(me.length - x.m.length, u)}</small></td><td>${len(x.m.girth, u)}<small>${signedLen(me.girth - x.m.girth, u)}</small></td></tr>`,
+          )
+          .join('')}</tbody>
+      </table>
+      <p class="fine">${t('The small figure is how much bigger or smaller yours is.')}</p>`;
   }
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -484,14 +639,18 @@ export class PenisMode implements Mode {
     mark(this.q('[data-firmness]'), s.firmness);
     mark(this.q('[data-compare]'), s.compare);
     mark(this.q('[data-cut]'), s.cut ? 'cut' : 'uncut');
-    this.q('[data-fore]').hidden = s.cut;
+    mark(this.q('[data-ref-cut]'), s.refCut ? 'cut' : 'uncut');
+    const versus = this.versus();
+    // The foreskin control is for any model that has one, yours or not.
+    this.q('[data-fore]').hidden = s.cut && versus.every((x) => x.cut);
+    this.renderExtras(versus);
     this.slides.fore.update(s.fore);
     this.q('[data-example]').hidden = s.edited;
     this.q('[data-custom]').hidden = !custom;
     this.q('[data-custom-note]').hidden = !custom;
 
-    this.fields.length.update({ value: me.length, limits: limits.length, unit: u, notch: target.length });
-    this.fields.girth.update({ value: me.girth, limits: limits.girth, unit: u, notch: target.girth });
+    this.fields.length.update({ value: me.length, limits: limits.length, unit: u });
+    this.fields.girth.update({ value: me.girth, limits: limits.girth, unit: u });
     this.fields.refLength.update({ value: s.custom[s.firmness].length, limits: limits.length, unit: u });
     this.fields.refGirth.update({ value: s.custom[s.firmness].girth, limits: limits.girth, unit: u });
     this.slides.curve.update(s.shape.curve);
@@ -596,7 +755,7 @@ export class PenisMode implements Mode {
 
     this.exhibit?.set({
       user: me,
-      ref: target,
+      refs: versus.map((x) => ({ ...x.m, cut: x.cut })),
       shape: s.shape,
       firmness: s.firmness,
       cut: s.cut,
@@ -829,6 +988,10 @@ export class PenisMode implements Mode {
           [t('Volume'), against(vol(myVol, u), vol(refVol, u), signedPct(percentDiff(myVol, refVol)))],
         ],
       },
+      // Whatever else stands beside it.
+      ...(s.extras.length
+        ? [{ title: t('Also compared with'), rows: this.versus().slice(1).map((x): [string, string] => [x.name, say(x.m)]) }]
+        : []),
       {
         title: t`Where you fall in ${ref.study.label}`,
         rows: [

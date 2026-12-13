@@ -27,6 +27,28 @@ export interface Saved {
   bust?: { size: BustSize; form: BustForm };
 }
 
+/** The most things that can stand beside the main comparison: six comparisons in all. */
+export const MOST_EXTRAS = 5;
+
+/** One more thing to compare against, beside the main one: a study's average, or a size typed in or taken from a saved set. */
+export interface PenisExtra {
+  id: string;
+  kind: Compare;
+  study: string;
+  sizes: Record<Firmness, Measurement>;
+  /** The name of the saved set the size was taken from, if it was. */
+  label: string | null;
+  cut: boolean;
+}
+
+export interface BustExtra {
+  id: string;
+  kind: Compare;
+  study: string;
+  size: BustSize;
+  label: string | null;
+}
+
 export interface PenisState {
   firmness: Firmness;
   /** Centimetres, one pair per state. */
@@ -37,11 +59,15 @@ export interface PenisState {
   compare: Compare;
   study: string;
   view: ViewId;
-  /** Circumcised or not. Applies to both models, so the comparison is like for like. */
+  /** Whether the person's own model is circumcised. */
   cut: boolean;
+  /** Whether the model it is compared against is. */
+  refCut: boolean;
+  /** Further comparisons that stand beside the main one. */
+  extras: PenisExtra[];
   /**
    * How far the foreskin is drawn back on models that have one: 0 covers the head and ends in its
-   * gathered tip, 1 sits behind the head. Both models, like `cut`.
+   * gathered tip, 1 sits behind the head. One setting for every model that has one.
    */
   fore: number;
   /** Curve and taper of the person's own model. */
@@ -71,6 +97,8 @@ export interface BustState {
   worn: { band: number; cup: number } | null;
   compare: Compare;
   study: string;
+  /** Further comparisons that stand beside the main one. */
+  extras: BustExtra[];
   view: BustView;
   edited: boolean;
 }
@@ -157,6 +185,8 @@ export function defaults(): AppState {
       study: DEFAULT_STUDY,
       view: 'side',
       cut: true,
+      refCut: true,
+      extras: [],
       fore: 0,
       shape: { curve: 0, side: 0, taper: 0 },
       angle: 20,
@@ -173,6 +203,7 @@ export function defaults(): AppState {
       worn: null,
       compare: 'study',
       study: DEFAULT_BUST_STUDY,
+      extras: [],
       view: 'front',
       edited: false,
     },
@@ -282,6 +313,27 @@ export function parseState(raw: unknown): AppState {
   // The inside view only makes sense erect.
   if (s.penis.view === 'inside' && s.penis.firmness !== 'erect') s.penis.view = 'side';
   if (typeof p.cut === 'boolean') s.penis.cut = p.cut;
+  // Until the two could differ, the comparison was shown the same way as the person's own.
+  s.penis.refCut = typeof p.refCut === 'boolean' ? p.refCut : s.penis.cut;
+  if (Array.isArray(p.extras)) {
+    s.penis.extras = p.extras
+      .map((raw): PenisExtra | null => {
+        const e = (raw ?? {}) as Partial<PenisExtra>;
+        if (typeof e.id !== 'string' || !compare(e.kind)) return null;
+        const sizes = defaults().penis.custom;
+        readSizes(sizes, e.sizes);
+        return {
+          id: e.id.slice(0, 24),
+          kind: e.kind,
+          study: STUDIES.some((st) => st.id === e.study) ? e.study! : DEFAULT_STUDY,
+          sizes,
+          label: typeof e.label === 'string' ? e.label.slice(0, 24) : null,
+          cut: e.cut !== false,
+        };
+      })
+      .filter((x): x is PenisExtra => x !== null)
+      .slice(0, MOST_EXTRAS);
+  }
   if (num(p.fore)) s.penis.fore = clamp(p.fore, [0, 1]);
   if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
   if (num(p.depth)) s.penis.depth = clamp(p.depth, DEPTH_LIMITS);
@@ -308,6 +360,24 @@ export function parseState(raw: unknown): AppState {
   if (num(b.whatIf)) s.bust.whatIf = clamp(Math.round(b.whatIf / 25) * 25, [-600, 800]);
   if (b.worn && num(b.worn.band) && num(b.worn.cup)) s.bust.worn = { band: b.worn.band, cup: b.worn.cup };
   if (BUST_STUDIES.some((st) => st.id === b.study)) s.bust.study = b.study!;
+  if (Array.isArray(b.extras)) {
+    s.bust.extras = b.extras
+      .map((raw): BustExtra | null => {
+        const e = (raw ?? {}) as Partial<BustExtra>;
+        if (typeof e.id !== 'string' || !compare(e.kind)) return null;
+        const size = defaults().bust.custom;
+        readBust(size, e.size);
+        return {
+          id: e.id.slice(0, 24),
+          kind: e.kind,
+          study: BUST_STUDIES.some((st) => st.id === e.study) ? e.study! : DEFAULT_BUST_STUDY,
+          size,
+          label: typeof e.label === 'string' ? e.label.slice(0, 24) : null,
+        };
+      })
+      .filter((x): x is BustExtra => x !== null)
+      .slice(0, MOST_EXTRAS);
+  }
   if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
   s.bust.edited = b.edited === true;
   return s;

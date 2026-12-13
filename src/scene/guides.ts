@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { CM_PER_IN, type Unit } from '../lib/units';
 
-export type LabelKind = 'tick' | 'you' | 'ref' | 'note';
+/** Whose a label is: the person's own model, or one of the six it can be compared against, in order. */
+export const WHO = ['you', 'ref', 'ref2', 'ref3', 'ref4', 'ref5', 'ref6'] as const;
+export type Who = (typeof WHO)[number];
+export type LabelKind = 'tick' | 'note' | Who;
 /** Where a label sits relative to its point: centred on it, or clear of it to the left or right. */
 export type Anchor = 'c' | 'l' | 'r';
 
@@ -31,8 +34,8 @@ export interface Inks {
   soft: string;
   surface: string;
   line: string;
-  you: string;
-  ref: string;
+  /** The colour of each model's dot. */
+  who: Record<Who, string>;
 }
 
 const MAX_SEGMENTS = 1200;
@@ -169,7 +172,7 @@ export class Guides {
       if (dot) {
         ctx.beginPath();
         ctx.arc(left + pad + dot / 2, y, dot / 2, 0, Math.PI * 2);
-        ctx.fillStyle = l.kind === 'you' ? inks.you : inks.ref;
+        ctx.fillStyle = inks.who[l.kind as Who];
         ctx.fill();
       }
       ctx.fillStyle = l.kind === 'note' ? inks.soft : inks.ink;
