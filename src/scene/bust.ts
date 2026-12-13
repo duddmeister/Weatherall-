@@ -16,7 +16,7 @@ export const BUST_VIEWS: { id: BustView; label: string }[] = [
   { id: 'above', label: t('From above') },
 ];
 
-/** The views that can show every comparison at once. The others show the person's own model and the first comparison. */
+/** The views that can show every comparison at once. The others show the person's own model and one comparison. */
 export const BUST_SHOWS_ALL: BustView[] = ['front', 'profile', 'above'];
 
 export interface BustData {
@@ -25,6 +25,8 @@ export interface BustData {
   refs: BustSize[];
   /** The skin tone of each of those, in the same order. */
   tones: string[];
+  /** Which of them stands beside the person's own in the views that have room for only one, counted from 0. */
+  lead: number;
   /** Applies to the user's model only; the others stay even. */
   form: BustForm;
   unit: Unit;
@@ -145,7 +147,7 @@ export class BustExhibit implements Exhibit {
     this.ensure(1 + Math.max(1, data.refs.length));
     // Each model in its own skin tone.
     this.rigs.forEach((r, i) => {
-      const tone = i === 0 ? data.tone : (data.tones[i - 1] ?? data.tone);
+      const tone = i === 0 ? data.tone : (data.tones[this.refOf(i)] ?? data.tone);
       if (tone === r.tone) return;
       r.tone = tone;
       r.torso.setTone(tone);
@@ -164,15 +166,26 @@ export class BustExhibit implements Exhibit {
   theme(colors: { you: string; refs: string[] }): void {
     this.colors = { you: colors.you, refs: colors.refs };
     this.paint();
-    this.ghost.uniforms.tint.value.set(colors.refs[0]);
     const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
     if (ink) this.tape.color.set(ink);
   }
 
-  /** Each model's base is in its owner's colour. */
+  /**
+   * Which comparison the model in place `i` is, counted from 0. In a view with room for only one,
+   * the second place goes to the one that was chosen for it. That place has the finer of the two
+   * meshes, which is why the chosen one moves into it and its own model is not brought forward.
+   */
+  private refOf(i: number): number {
+    const d = this.data;
+    if (!d || i !== 1 || BUST_SHOWS_ALL.includes(d.view)) return i - 1;
+    return Math.min(Math.max(0, d.lead), d.refs.length - 1);
+  }
+
+  /** Each model's base is in its owner's colour, and so is the shell of the overlay. */
   private paint(): void {
     const { you, refs } = this.colors;
-    this.rigs.forEach((r, i) => (r.plinth.material as THREE.MeshStandardMaterial).color.set(i === 0 ? you : (refs[i - 1] ?? refs[0])));
+    this.rigs.forEach((r, i) => (r.plinth.material as THREE.MeshStandardMaterial).color.set(i === 0 ? you : (refs[this.refOf(i)] ?? refs[0])));
+    this.ghost.uniforms.tint.value.set(refs[this.refOf(1)] ?? refs[0]);
   }
 
   frame(): Frame | null {
@@ -187,10 +200,14 @@ export class BustExhibit implements Exhibit {
   private arrange(): void {
     const d = this.data;
     if (!d) return;
-    const sizes = this.shown;
+    // The size of the model in each place: the person's own, then whichever comparison stands there.
+    const sizes = this.shown.map((own, i) => (i === 0 ? own : this.shown[1 + this.refOf(i)]));
+    /** Whose colour the figures of the model in place `i` are written in. */
+    const who = (i: number) => WHO[i === 0 ? 0 : 1 + this.refOf(i)];
     // Three of the views can show every comparison; the other two are about a pair.
     const count = BUST_SHOWS_ALL.includes(d.view) ? sizes.length : 2;
     this.live = this.rigs.slice(0, count);
+    this.paint();
     this.live.forEach((r, i) => {
       const before = r.torso.shape;
       r.torso.setShape(sizes[i], i === 0 ? d.form : EVEN);
@@ -221,11 +238,11 @@ export class BustExhibit implements Exhibit {
     const chips = (g: Guides, unit: Unit, i: number, at: THREE.Vector3, anchor: 'c' | 'l' | 'r' = 'c') => {
       const z = sizes[i];
       if (many) {
-        g.label(at, `${num(z.under, unit)} / ${num(z.bust, unit)}`, WHO[i], anchor, 0, i % 2 ? -40 : -15);
+        g.label(at, `${num(z.under, unit)} / ${num(z.bust, unit)}`, who(i), anchor, 0, i % 2 ? -40 : -15);
         return;
       }
-      g.label(at, t`${len(z.bust, unit)} bust`, WHO[i], anchor, 0, -42);
-      g.label(at, t`${len(z.under, unit)} under`, WHO[i], anchor, 0, -16);
+      g.label(at, t`${len(z.bust, unit)} bust`, who(i), anchor, 0, -42);
+      g.label(at, t`${len(z.under, unit)} under`, who(i), anchor, 0, -16);
     };
     /** What the short labels are, written once under the row. */
     const key = (g: Guides, unit: Unit, at: THREE.Vector3) => {

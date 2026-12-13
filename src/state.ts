@@ -71,6 +71,11 @@ export interface PenisState {
   /** Further comparisons that stand beside the main one. */
   extras: PenisExtra[];
   /**
+   * Which comparison stands beside the person's own in the views that have room for only one:
+   * the id of one of the further comparisons, or null for the main one.
+   */
+  beside: string | null;
+  /**
    * How far the foreskin is drawn back on models that have one: 0 covers the head and ends in its
    * gathered tip, 1 sits behind the head. One setting for every model that has one.
    */
@@ -106,6 +111,11 @@ export interface BustState {
   refTone: string | null;
   /** Further comparisons that stand beside the main one. */
   extras: BustExtra[];
+  /**
+   * Which comparison stands beside the person's own in the views that have room for only one:
+   * the id of one of the further comparisons, or null for the main one.
+   */
+  beside: string | null;
   view: BustView;
   edited: boolean;
 }
@@ -199,6 +209,7 @@ export function defaults(): AppState {
       refCut: true,
       refTone: null,
       extras: [],
+      beside: null,
       fore: 0,
       shape: { curve: 0, side: 0, taper: 0 },
       angle: 20,
@@ -217,6 +228,7 @@ export function defaults(): AppState {
       study: DEFAULT_BUST_STUDY,
       refTone: null,
       extras: [],
+      beside: null,
       view: 'front',
       edited: false,
     },
@@ -355,6 +367,8 @@ export function parseState(raw: unknown): AppState {
       .filter((x): x is PenisExtra => x !== null)
       .slice(0, MOST_EXTRAS);
   }
+  // Only ever one of the comparisons there are.
+  s.penis.beside = s.penis.extras.some((e) => e.id === p.beside) ? (p.beside as string) : null;
   if (num(p.fore)) s.penis.fore = clamp(p.fore, [0, 1]);
   if (num(p.angle)) s.penis.angle = clamp(p.angle, [-30, 70]);
   if (num(p.depth)) s.penis.depth = clamp(p.depth, DEPTH_LIMITS);
@@ -401,6 +415,7 @@ export function parseState(raw: unknown): AppState {
       .filter((x): x is BustExtra => x !== null)
       .slice(0, MOST_EXTRAS);
   }
+  s.bust.beside = s.bust.extras.some((e) => e.id === b.beside) ? (b.beside as string) : null;
   if (BUST_VIEWS.some((v) => v.id === b.view)) s.bust.view = b.view!;
   s.bust.edited = b.edited === true;
   return s;

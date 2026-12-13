@@ -581,9 +581,9 @@
  "Saved sets": "Gespeicherte Einträge",
  "Study averages": "Studiendurchschnitte",
  "The small figure is how much bigger or smaller yours is.": "Die kleine Zahl zeigt, um wie viel dein Maß größer oder kleiner ist.",
- "This view shows the first comparison only.": "Diese Ansicht zeigt nur den ersten Vergleich.",
- "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show the first.": "Bis zu sechs Vergleiche insgesamt. Nebeneinander, Profil und Von oben zeigen alle; die anderen Ansichten zeigen den ersten.",
- "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.": "Bis zu sechs Vergleiche insgesamt. Nebeneinander, Übereinander und Querschnitt zeigen alle; die anderen Ansichten zeigen den ersten.",
+ "This view shows one comparison. Pick which from the list at the top.": "Diese Ansicht zeigt einen Vergleich. Wähle oben in der Liste, welchen.",
+ "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show one, picked from the list at the top of the models.": "Bis zu sechs Vergleiche insgesamt. Nebeneinander, Profil und Von oben zeigen alle; die anderen Ansichten zeigen einen, den du in der Liste über den Modellen auswählst.",
+ "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show one, picked from the list at the top of the models.": "Bis zu sechs Vergleiche insgesamt. Nebeneinander, Übereinander und Querschnitt zeigen alle; die anderen Ansichten zeigen einen, den du in der Liste über den Modellen auswählst.",
  "Whether the comparison is shown circumcised": "Ob der Vergleich beschnitten gezeigt wird",
  "Your own numbers": "Deine eigenen Zahlen",
  "under-bust / bust, {0}": "Unterbrust / Brust, {0}",
@@ -591,5 +591,6 @@
  "Difference": "Unterschied",
  "Percentile": "Perzentil",
  "About": "Über",
- "Sections": "Abschnitte"
+ "Sections": "Abschnitte",
+ "Which comparison this view shows": "Welchen Vergleich diese Ansicht zeigt"
 }

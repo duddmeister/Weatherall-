@@ -359,6 +359,12 @@ tabs.addEventListener('keydown', (e) => {
   tabs.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
 });
 
+/** The key over the models as it was last written. */
+let drawnKey = '';
+el.legend.addEventListener('change', (e) => {
+  if (e.target instanceof HTMLSelectElement) modes[app.state.mode].choose(Number(e.target.value));
+});
+
 function render(): void {
   const s = app.state;
   const mode = modes[s.mode];
@@ -410,10 +416,23 @@ function render(): void {
   el.hint.textContent = real ? t('Shown at real size. Drag to move around.') : mode.hint();
   stage?.setHintHeight(el.hint.offsetHeight);
   // Yours, then each comparison the view shows, in the order they stand and in their own colours.
+  // A view with room for only one of several names it in a list, from which another can be picked.
   const versus = mode.legend();
-  el.legend.innerHTML =
+  const choices = mode.choices();
+  const swatch = (slot: number) => `<i class="sw sw-ref${slot ? slot + 1 : ''}"></i>`;
+  const key =
     `<span><i class="sw sw-you"></i>${t('You')}</span>` +
-    versus.map((name, i) => `<span><i class="sw sw-ref${i ? i + 1 : ''}"></i><b>${name}</b></span>`).join('');
+    (choices
+      ? `<label class="legend-pick">${swatch(versus[0].slot)}<select aria-label="${t('Which comparison this view shows')}">${choices
+          .map((c) => `<option value="${c.slot}"${c.slot === versus[0].slot ? ' selected' : ''}>${c.name}</option>`)
+          .join('')}</select></label>`
+      : versus.map((x) => `<span>${swatch(x.slot)}<b>${x.name}</b></span>`).join(''));
+  // Written only when it has changed, so that a list that is open is not pulled out from under a finger.
+  if (key !== drawnKey) {
+    const held = el.legend.contains(document.activeElement);
+    el.legend.innerHTML = drawnKey = key;
+    if (held) el.legend.querySelector('select')?.focus();
+  }
   el.legend.classList.toggle('is-many', versus.length > 2);
   stage?.setLegendHeight(el.legend.offsetHeight);
 

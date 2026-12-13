@@ -41,7 +41,7 @@ import { renderWidths } from '../ui/chart';
 import { openGuide, type GuideStep } from '../ui/guide';
 import { openPhotoMeasure } from '../ui/photo';
 import { openCodeIn, shareSaved } from '../ui/codes';
-import type { App, Mode, Source, SummarySection } from './mode';
+import type { App, Compared, Mode, Source, SummarySection } from './mode';
 import { t, translateDom } from '../i18n';
 
 /** Where the cut-off for "grower" comes from. */
@@ -123,7 +123,7 @@ export class PenisMode implements Mode {
 
   hint(): string {
     // With more than one comparison, say so when the view can only show one of them.
-    const only = this.s.extras.length > 0 && this.showing() === 1 ? ` ${t('This view shows the first comparison only.')}` : '';
+    const only = this.choices() ? ` ${t('This view shows one comparison. Pick which from the list at the top.')}` : '';
     return this.say() + only;
   }
 
@@ -138,10 +138,30 @@ export class PenisMode implements Mode {
     return this.s.view === 'girth' ? t('Drag to turn the view.') : t('Drag a model to bend it. Drag around it to turn the view.');
   }
 
-  legend(): string[] {
-    return this.versus()
-      .slice(0, this.showing())
-      .map((x) => escapeHtml(x.name));
+  legend(): Compared[] {
+    return this.onShow().map((x) => ({ name: escapeHtml(x.name), slot: x.slot }));
+  }
+
+  choices(): Compared[] | null {
+    if (this.s.extras.length === 0 || this.showing() !== 1) return null;
+    return this.versus().map((x, slot) => ({ name: escapeHtml(x.name), slot }));
+  }
+
+  choose(slot: number): void {
+    this.app.update((s) => (s.penis.beside = slot > 0 ? (s.penis.extras[slot - 1]?.id ?? null) : null));
+  }
+
+  /** Which comparison stands beside the person's own in a view with room for only one: 0 is the main one. */
+  private lead(): number {
+    const at = this.s.extras.findIndex((e) => e.id === this.s.beside);
+    return at < 0 ? 0 : at + 1;
+  }
+
+  /** The comparisons the view in use shows, each with its place among them all. */
+  private onShow(): (Versus & { slot: number })[] {
+    const all = this.versus().map((x, slot) => ({ ...x, slot }));
+    const count = this.showing();
+    return count === 1 ? [all[this.lead()]] : all.slice(0, count);
   }
 
   /** What one of the further comparisons comes to in the state in use. */
@@ -160,7 +180,7 @@ export class PenisMode implements Mode {
     return [{ name, m: this.target(ref), cut: s.refCut, tone: s.refTone ?? this.app.state.tone }, ...s.extras.map((e) => this.extra(e))];
   }
 
-  /** How many of them the view in use shows: all, the first, or none. */
+  /** How many of them the view in use shows: all, one, or none. */
   private showing(): number {
     const view = this.s.view;
     // Two of the views show the person's own model only.
@@ -180,9 +200,7 @@ export class PenisMode implements Mode {
     }
     return [
       t`You, ${STATE[s.firmness]}: ${say(s.sizes[s.firmness])}`,
-      ...this.versus()
-        .slice(0, this.showing())
-        .map((x) => `${x.name}: ${say(x.m)}`),
+      ...this.onShow().map((x) => `${x.name}: ${say(x.m)}`),
     ];
   }
 
@@ -532,7 +550,7 @@ export class PenisMode implements Mode {
         if (e) with_(e, s);
       });
     this.extras = new ExtrasList({
-      note: t('Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.'),
+      note: t('Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show one, picked from the list at the top of the models.'),
       onAdd: () =>
         this.app.update((s) => {
           const p = s.penis;
@@ -542,7 +560,12 @@ export class PenisMode implements Mode {
           const next = STUDIES.find((st) => !taken.has(st.id) && supports(st, p.firmness)) ?? STUDIES[0];
           p.extras.push({ id: newId(), kind: 'study', study: next.id, sizes: structuredClone(p.custom), label: null, cut: p.refCut, tone: null });
         }),
-      onRemove: (id) => this.app.update((s) => (s.penis.extras = s.penis.extras.filter((e) => e.id !== id))),
+      onRemove: (id) =>
+        this.app.update((s) => {
+          s.penis.extras = s.penis.extras.filter((e) => e.id !== id);
+          // If it was the one shown in the views of a pair, the main comparison takes its place.
+          if (s.penis.beside === id) s.penis.beside = null;
+        }),
       onChoose: (id, choice) =>
         change(id, (e, s) => {
           if (choice.startsWith('study:')) {
@@ -787,6 +810,7 @@ export class PenisMode implements Mode {
     this.exhibit?.set({
       user: me,
       refs: versus.map((x) => ({ ...x.m, cut: x.cut, tone: x.tone })),
+      lead: this.lead(),
       shape: s.shape,
       firmness: s.firmness,
       cut: s.cut,

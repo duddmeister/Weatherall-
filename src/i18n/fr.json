@@ -581,9 +581,9 @@
  "Saved sets": "Jeux de mesures enregistrés",
  "Study averages": "Moyennes d’études",
  "The small figure is how much bigger or smaller yours is.": "Le petit chiffre indique de combien votre mesure est plus grande ou plus petite.",
- "This view shows the first comparison only.": "Cette vue ne montre que la première comparaison.",
- "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show the first.": "Jusqu’à six comparaisons en tout. Côte à côte, Profil et Vu de dessus les montrent toutes ; les autres vues montrent la première.",
- "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.": "Jusqu’à six comparaisons en tout. Côte à côte, Empilés et Coupe les montrent toutes ; les autres vues montrent la première.",
+ "This view shows one comparison. Pick which from the list at the top.": "Cette vue montre une seule comparaison. Choisissez laquelle dans la liste en haut.",
+ "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show one, picked from the list at the top of the models.": "Jusqu’à six comparaisons en tout. Côte à côte, Profil et Vu de dessus les montrent toutes ; les autres vues en montrent une, à choisir dans la liste au-dessus des modèles.",
+ "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show one, picked from the list at the top of the models.": "Jusqu’à six comparaisons en tout. Côte à côte, Empilés et Coupe les montrent toutes ; les autres vues en montrent une, à choisir dans la liste au-dessus des modèles.",
  "Whether the comparison is shown circumcised": "Si la comparaison est montrée circoncise",
  "Your own numbers": "Vos propres chiffres",
  "under-bust / bust, {0}": "dessous de poitrine / poitrine, {0}",
@@ -591,5 +591,6 @@
  "Difference": "Différence",
  "Percentile": "Centile",
  "About": "À propos",
- "Sections": "Sections"
+ "Sections": "Sections",
+ "Which comparison this view shows": "Quelle comparaison cette vue montre"
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeLayout, VIEWS, type Size } from './layouts';
+import type { Guides, Who } from './guides';
 import { CANAL } from '../data/vagina';
 import { sight } from '../lib/sight';
 import { Vector3 } from 'three';
@@ -179,9 +180,38 @@ describe('several comparisons at once', () => {
     for (let i = 1; i < 7; i++) expect(l.slices![i].x - l.slices![i - 1].x).toBeGreaterThan(seven[i].half + seven[i - 1].half);
   });
 
-  it('keeps to the first comparison in the views that are about a pair, or about one', () => {
+  it('has room for one comparison in the views that are about a pair, or about one', () => {
     for (const view of ['tips', 'overlay', 'inside', 'own'] as const) {
       expect(computeLayout(view, seven).poses).toHaveLength(2);
+    }
+  });
+
+  it('writes the figures of that one comparison in its own colour, whichever it is', () => {
+    /** Whose colour each figure of a view is written in. */
+    const colours = (view: 'tips' | 'overlay' | 'inside', second?: Who): string[] => {
+      const seen: string[] = [];
+      const guides = new Proxy(
+        {},
+        {
+          get:
+            (_, name) =>
+            (...args: unknown[]) => {
+              if (name === 'dimension') seen.push(args[4] as string);
+              if (name === 'label') seen.push(args[2] as string);
+            },
+        },
+      ) as unknown as Guides;
+      computeLayout(view, [size(14), size(14.3)], false, 0, null, second).draw(guides, 'cm');
+      return seen;
+    };
+    for (const view of ['tips', 'overlay', 'inside'] as const) {
+      // The main comparison, as it always was.
+      expect(colours(view)).toContain('ref');
+      // The third: its figure is in the third's colour, and nothing is left in the first's.
+      const third = colours(view, 'ref3');
+      expect(third).toContain('you');
+      expect(third).toContain('ref3');
+      expect(third).not.toContain('ref');
     }
   });
 

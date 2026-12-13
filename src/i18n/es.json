@@ -581,9 +581,9 @@
  "Saved sets": "Conjuntos guardados",
  "Study averages": "Medias de estudios",
  "The small figure is how much bigger or smaller yours is.": "La cifra pequeña indica cuánto mayor o menor es tu medida.",
- "This view shows the first comparison only.": "Esta vista muestra solo la primera comparación.",
- "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show the first.": "Hasta seis comparaciones en total. Lado a lado, Perfil y Desde arriba las muestran todas; las demás vistas muestran la primera.",
- "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.": "Hasta seis comparaciones en total. Lado a lado, Apilados y Sección transversal las muestran todas; las demás vistas muestran la primera.",
+ "This view shows one comparison. Pick which from the list at the top.": "Esta vista muestra una comparación. Elige cuál en la lista de arriba.",
+ "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show one, picked from the list at the top of the models.": "Hasta seis comparaciones en total. Lado a lado, Perfil y Desde arriba las muestran todas; las demás vistas muestran una, que eliges en la lista de arriba de los modelos.",
+ "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show one, picked from the list at the top of the models.": "Hasta seis comparaciones en total. Lado a lado, Apilados y Sección transversal las muestran todas; las demás vistas muestran una, que eliges en la lista de arriba de los modelos.",
  "Whether the comparison is shown circumcised": "Si la comparación se muestra circuncidada",
  "Your own numbers": "Tus propias cifras",
  "under-bust / bust, {0}": "bajo busto / busto, {0}",
@@ -591,5 +591,6 @@
  "Difference": "Diferencia",
  "Percentile": "Percentil",
  "About": "Acerca de",
- "Sections": "Secciones"
+ "Sections": "Secciones",
+ "Which comparison this view shows": "Qué comparación muestra esta vista"
 }

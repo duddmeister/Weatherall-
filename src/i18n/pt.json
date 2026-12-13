@@ -581,9 +581,9 @@
  "Saved sets": "Conjuntos salvos",
  "Study averages": "Médias de estudos",
  "The small figure is how much bigger or smaller yours is.": "O número pequeno mostra quanto a sua medida é maior ou menor.",
- "This view shows the first comparison only.": "Esta vista mostra só a primeira comparação.",
- "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show the first.": "Até seis comparações ao todo. Lado a lado, Perfil e De cima mostram todas; as outras vistas mostram a primeira.",
- "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.": "Até seis comparações ao todo. Lado a lado, Empilhados e Corte transversal mostram todas; as outras vistas mostram a primeira.",
+ "This view shows one comparison. Pick which from the list at the top.": "Esta vista mostra uma comparação. Escolha qual na lista acima.",
+ "Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show one, picked from the list at the top of the models.": "Até seis comparações ao todo. Lado a lado, Perfil e De cima mostram todas; as outras vistas mostram uma, que você escolhe na lista acima dos modelos.",
+ "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show one, picked from the list at the top of the models.": "Até seis comparações ao todo. Lado a lado, Empilhados e Corte transversal mostram todas; as outras vistas mostram uma, que você escolhe na lista acima dos modelos.",
  "Whether the comparison is shown circumcised": "Se a comparação é mostrada circuncidada",
  "Your own numbers": "Seus próprios números",
  "under-bust / bust, {0}": "sob o busto / busto, {0}",
@@ -591,5 +591,6 @@
  "Difference": "Diferença",
  "Percentile": "Percentil",
  "About": "Sobre",
- "Sections": "Seções"
+ "Sections": "Seções",
+ "Which comparison this view shows": "Qual comparação esta vista mostra"
 }

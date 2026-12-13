@@ -38,7 +38,7 @@ import {
 import { ART } from '../ui/art';
 import { openGuide, type GuideStep } from '../ui/guide';
 import { openCodeIn, shareSaved } from '../ui/codes';
-import type { App, Mode, Source, SummarySection } from './mode';
+import type { App, Compared, Mode, Source, SummarySection } from './mode';
 import { t, translateDom } from '../i18n';
 
 /** How short and how long one side's measurement can be, in centimetres. */
@@ -96,14 +96,34 @@ export class BustMode implements Mode {
 
   hint(): string {
     // With more than one comparison, say so when the view can only show one of them.
-    const only = this.s.extras.length > 0 && this.showing() === 1 ? ` ${t('This view shows the first comparison only.')}` : '';
+    const only = this.choices() ? ` ${t('This view shows one comparison. Pick which from the list at the top.')}` : '';
     return t('Drag a breast to move it. Drag around to turn the view.') + only;
   }
 
-  legend(): string[] {
-    return this.versus()
-      .slice(0, this.showing())
-      .map((x) => escapeHtml(x.name));
+  legend(): Compared[] {
+    return this.onShow().map((x) => ({ name: escapeHtml(x.name), slot: x.slot }));
+  }
+
+  choices(): Compared[] | null {
+    if (this.s.extras.length === 0 || this.showing() !== 1) return null;
+    return this.versus().map((x, slot) => ({ name: escapeHtml(x.name), slot }));
+  }
+
+  choose(slot: number): void {
+    this.app.update((s) => (s.bust.beside = slot > 0 ? (s.bust.extras[slot - 1]?.id ?? null) : null));
+  }
+
+  /** Which comparison stands beside the person's own in a view with room for only one: 0 is the main one. */
+  private lead(): number {
+    const at = this.s.extras.findIndex((e) => e.id === this.s.beside);
+    return at < 0 ? 0 : at + 1;
+  }
+
+  /** The comparisons the view in use shows, each with its place among them all. */
+  private onShow(): (Versus & { slot: number })[] {
+    const all = this.versus().map((x, slot) => ({ ...x, slot }));
+    const count = this.showing();
+    return count === 1 ? [all[this.lead()]] : all.slice(0, count);
   }
 
   /** Everything the person's own is being compared against, the main one first. */
@@ -122,7 +142,7 @@ export class BustMode implements Mode {
     return { name: t`${ref.study.label} average`, size: { under: ref.under.mean, bust: ref.bust.mean }, tone };
   }
 
-  /** How many of them the view in use shows: all, or the first. */
+  /** How many of them the view in use shows: all, or one. */
   private showing(): number {
     return BUST_SHOWS_ALL.includes(this.s.view) ? 1 + this.s.extras.length : 1;
   }
@@ -133,9 +153,7 @@ export class BustMode implements Mode {
     const say = (m: BustSize) => t`${len(m.under, u)} under-bust, ${len(m.bust, u)} bust`;
     return [
       t`You: ${say(s.size)}`,
-      ...this.versus()
-        .slice(0, this.showing())
-        .map((x) => `${x.name}: ${say(x.size)}`),
+      ...this.onShow().map((x) => `${x.name}: ${say(x.size)}`),
     ];
   }
 
@@ -440,7 +458,7 @@ export class BustMode implements Mode {
         if (e) with_(e, s);
       });
     this.extras = new ExtrasList({
-      note: t('Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show the first.'),
+      note: t('Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show one, picked from the list at the top of the models.'),
       onAdd: () =>
         this.app.update((s) => {
           const b = s.bust;
@@ -450,7 +468,12 @@ export class BustMode implements Mode {
           const next = BUST_STUDIES.find((st) => !taken.has(st.id));
           b.extras.push({ id: newId(), kind: next ? 'study' : 'custom', study: next?.id ?? b.study, size: { ...b.custom }, label: null, tone: null });
         }),
-      onRemove: (id) => this.app.update((s) => (s.bust.extras = s.bust.extras.filter((e) => e.id !== id))),
+      onRemove: (id) =>
+        this.app.update((s) => {
+          s.bust.extras = s.bust.extras.filter((e) => e.id !== id);
+          // If it was the one shown in the views of a pair, the main comparison takes its place.
+          if (s.bust.beside === id) s.bust.beside = null;
+        }),
       onChoose: (id, choice) =>
         change(id, (e, s) => {
           if (choice.startsWith('study:')) {
@@ -692,6 +715,7 @@ export class BustMode implements Mode {
       user: me,
       refs: versus.map((x) => x.size),
       tones: versus.map((x) => x.tone),
+      lead: this.lead(),
       form: s.form,
       unit: u,
       view: s.view,

@@ -20,9 +20,10 @@ only thing stored is your own numbers in that browser's or app's local storage.
 - **Up to six comparisons at once.** Beside the main comparison, five more can be added, each a
   study's average, a saved set or a size typed in. They stand in a row in their own colours in
   the views that have room for them (penis: side by side, stacked, cross-section; breasts: side
-  by side, profile, from above); the views that are about a pair show the first. A table sets
-  every one of them against your own numbers. The percentiles and the other cards stay with the
-  main comparison.
+  by side, profile, from above). The views that are about a pair (penis: tip to tip, overlay,
+  inside; breasts: face to face, overlay) show one of them, picked from a list at the top of the
+  models, and it keeps its own colour and skin tone there. A table sets every one of them
+  against your own numbers. The percentiles and the other sections stay with the main comparison.
 - **Circumcised or not, model by model** (penis). Yours and each thing you compare against are
   set separately, so an uncircumcised model can stand beside a circumcised one. It changes how a
   model is drawn and no number.
