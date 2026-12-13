@@ -150,3 +150,29 @@ describe('which section is open', () => {
     expect(parseState({ tab: 'p-pct' }).tab).toEqual({ penis: '', bust: '' });
   });
 });
+
+describe('which comparison a view with room for one shows', () => {
+  const extra = (id: string) => ({ id, kind: 'study', study: 'herbenick2014' });
+
+  it('is the main one until another is picked', () => {
+    expect(defaults().penis.beside).toBeNull();
+    expect(defaults().bust.beside).toBeNull();
+    // What was stored before there was a choice reads the same way.
+    expect(parseState({ penis: { extras: [extra('a')] } }).penis.beside).toBeNull();
+  });
+
+  it('is kept, for each mode separately', () => {
+    const s = parseState({
+      penis: { extras: [extra('a'), extra('b')], beside: 'b' },
+      bust: { extras: [{ id: 'c', kind: 'custom' }], beside: 'c' },
+    });
+    expect(s.penis.beside).toBe('b');
+    expect(s.bust.beside).toBe('c');
+  });
+
+  it('falls back to the main one when what was picked is no longer there', () => {
+    expect(parseState({ penis: { extras: [extra('a')], beside: 'gone' } }).penis.beside).toBeNull();
+    expect(parseState({ penis: { beside: 'a' } }).penis.beside).toBeNull();
+    expect(parseState({ bust: { extras: [{ id: 'c', kind: 'custom' }], beside: 7 } }).bust.beside).toBeNull();
+  });
+});

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { Body, overhang, reach } from './body';
 import { Canal, shellMaterial } from './canal';
 import { SUB_DT, substep } from './chain';
-import type { Guides } from './guides';
-import { computeLayout, MOUNT, riseLayout, type Layout, type Rise, type Size, type ViewId } from './layouts';
+import { WHO, type Guides } from './guides';
+import { computeLayout, MOUNT, riseLayout, SHOWS_ALL, type Layout, type Rise, type Size, type ViewId } from './layouts';
 import { Sac, sacScale, sacSize, slackOf } from './sac';
 import { Slice } from './slice';
 import type { Drag, Exhibit, Frame, Kit } from './stage';
@@ -24,6 +24,8 @@ export interface PairData {
   user: { length: number; girth: number };
   /** What it is compared against, the main one first: one to six. Each is circumcised or not, and has a skin tone, in its own right. */
   refs: { length: number; girth: number; cut: boolean; tone: string }[];
+  /** Which of those stands beside the person's own in the views that have room for only one, counted from 0. */
+  lead: number;
   /** Applies to the user's model only; the others stay plain. */
   shape: PairShape;
   firmness: Firmness;
@@ -89,6 +91,8 @@ export class PairExhibit implements Exhibit {
   private readonly sacSkin: THREE.MeshPhysicalMaterial;
   /** What the canal of the inside view is drawn in: its wall, and a fainter second outline for the wall's thickness. */
   private readonly sleeves: [THREE.ShaderMaterial, THREE.ShaderMaterial];
+  /** The see-through shell of the overlay view, in the colour of whichever comparison it is showing. */
+  private readonly ghost: THREE.ShaderMaterial;
   /** The bar the models hang from when they hang. */
   private readonly rail: THREE.Mesh;
   private data: PairData | null = null;
@@ -107,6 +111,7 @@ export class PairExhibit implements Exhibit {
     // The scrotum and the root it shares with the shaft: the same skin as the shaft, a little looser.
     this.sacSkin = kit.skin(0.55, 0.05, 1.05);
     this.sleeves = [shellMaterial(1, 2.2), shellMaterial(0.42, 1.5)];
+    this.ghost = kit.ghost.clone();
     this.ensure(2);
     this.rail = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ color: 0x8a949c, roughness: 0.45, metalness: 0.2 }));
     this.rail.rotation.z = Math.PI / 2;
@@ -193,13 +198,24 @@ export class PairExhibit implements Exhibit {
     this.paintMounts();
   }
 
+  /**
+   * Which comparison the model in place `i` is, counted from 0. In a view with room for only one,
+   * the second place goes to the one that was chosen for it.
+   */
+  private refOf(i: number): number {
+    const d = this.data;
+    if (!d || i !== 1 || SHOWS_ALL.includes(d.view)) return i - 1;
+    return Math.min(Math.max(0, d.lead), d.refs.length - 1);
+  }
+
   /** Each model's plate is in its owner's colour: the second is the person's own in the view that shows them twice. */
   private paintMounts(): void {
     const { you, refs } = this.colors;
     this.rigs.forEach((r, i) => {
       const mine = i === 0 || (i === 1 && this.layout?.twin);
-      (r.mount.material as THREE.MeshStandardMaterial).color.set(mine ? you : (refs[i - 1] ?? refs[0]));
+      (r.mount.material as THREE.MeshStandardMaterial).color.set(mine ? you : (refs[this.refOf(i)] ?? refs[0]));
     });
+    this.ghost.uniforms.tint.value.set(refs[this.refOf(1)] ?? refs[0]);
   }
 
   frame(): Frame | null {
@@ -253,10 +269,13 @@ export class PairExhibit implements Exhibit {
       this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper, undefined, s.fore);
       this.rigs[0].sac.setShape(s.ug, slackOf(d.firmness), sacScale(s.ul, s.ug, d.firmness));
       this.slices[0].setShape(s.ug, d.firmness);
-      s.refs.forEach((r, i) => {
+      s.refs.forEach((_, i) => {
         const mine = twin && i === 0;
+        // The comparison this model is showing: its own, or in a view of a pair, the one chosen.
+        const at = this.refOf(i + 1);
+        const r = s.refs[at];
         const rig = this.rigs[i + 1];
-        rig.body.setShape(mine ? s.ul : r.l, mine ? s.ug : r.g, d.firmness, mine ? d.cut : d.refs[i].cut, mine ? d.shape.taper : 0, undefined, s.fore);
+        rig.body.setShape(mine ? s.ul : r.l, mine ? s.ug : r.g, d.firmness, mine ? d.cut : d.refs[at].cut, mine ? d.shape.taper : 0, undefined, s.fore);
         rig.sac.setShape(mine ? s.ug : r.g, slackOf(d.firmness), sacScale(mine ? s.ul : r.l, mine ? s.ug : r.g, d.firmness));
         this.slices[i + 1].setShape(r.g, d.firmness);
       });
@@ -264,18 +283,22 @@ export class PairExhibit implements Exhibit {
         d.view,
         [
           this.size(s.ul, s.ug, d.firmness, this.slices[0], d.cut),
-          ...s.refs.map((r, i) => this.size(r.l, r.g, d.firmness, this.slices[i + 1], d.refs[i].cut)),
+          ...s.refs.map((_, i) => {
+            const at = this.refOf(i + 1);
+            return this.size(s.refs[at].l, s.refs[at].g, d.firmness, this.slices[i + 1], d.refs[at].cut);
+          }),
         ],
         // A soft penis hangs; stretched, it is being held out straight.
         d.firmness === 'flaccid',
         d.angle,
         d.depth,
+        WHO[1 + this.refOf(1)],
       );
     }
     const layout = this.layout;
     // Each model in its own skin tone: the person's own, and in the view that shows it twice, the second too.
     this.rigs.forEach((r, i) => {
-      const tone = i === 0 || (layout.twin && i === 1) ? d.tone : (d.refs[i - 1]?.tone ?? d.tone);
+      const tone = i === 0 || (layout.twin && i === 1) ? d.tone : (d.refs[this.refOf(i)]?.tone ?? d.tone);
       if (tone === r.tone) return;
       r.tone = tone;
       r.body.setTone(tone);
@@ -283,7 +306,7 @@ export class PairExhibit implements Exhibit {
       this.slices[i].setTone(tone);
       (r.cap.material as THREE.MeshStandardMaterial).color.set(tone).multiplyScalar(0.86);
     });
-    // Some views show every comparison, some the first only, some none.
+    // Some views show every comparison, some one of them, some none.
     this.live = this.rigs.slice(0, rising ? 1 : layout.poses.length);
 
     const cut = layout.slices !== null;
@@ -326,8 +349,8 @@ export class PairExhibit implements Exhibit {
           cervix: layout.inside.cervix,
         });
       }
-      r.body.mesh.material = ghosted ? this.kit.ghost : this.skins;
-      r.sac.mesh.material = ghosted ? this.kit.ghost : this.sacSkin;
+      r.body.mesh.material = ghosted ? this.ghost : this.skins;
+      r.sac.mesh.material = ghosted ? this.ghost : this.sacSkin;
       r.body.mesh.castShadow = r.sac.mesh.castShadow = !ghosted;
       r.body.mesh.renderOrder = r.sac.mesh.renderOrder = ghosted ? 2 : 0;
       r.mount.visible = on;
@@ -443,7 +466,7 @@ export class PairExhibit implements Exhibit {
 
     // The disc sits at the far end of the post; with no post it is the plate the base is fixed to.
     // A ghosted model's disc sits just under the solid one's, so the two never fight for the same surface.
-    const sunk = r.body.mesh.material === this.kit.ghost ? 0.14 : 0;
+    const sunk = r.body.mesh.material === this.ghost ? 0.14 : 0;
     r.mount.position.copy(r.base).addScaledVector(dir, -r.stand - r.mount.scale.y / 2 - sunk);
     r.mount.quaternion.copy(r.quat);
     const lifted = r.stand > 0.05;
@@ -558,7 +581,7 @@ export class PairExhibit implements Exhibit {
       false,
     );
     // The see-through shell is drawn last but should not steal the touch from the solid model inside it.
-    const hit = hits.find((h) => (h.object as THREE.Mesh).material !== this.kit.ghost) ?? hits[0];
+    const hit = hits.find((h) => (h.object as THREE.Mesh).material !== this.ghost) ?? hits[0];
     if (!hit) return null;
     const point = hit.point.clone();
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), point);

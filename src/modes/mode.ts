@@ -23,6 +23,14 @@ export interface SummarySection {
   note?: string;
 }
 
+/** One of the models being compared against, as the key over the models names it. */
+export interface Compared {
+  /** Its name, safe to put in markup. */
+  name: string;
+  /** Which of the comparisons it is, the main one 0: that decides its colour. */
+  slot: number;
+}
+
 export interface Source {
   title: string;
   cite: string;
@@ -38,8 +46,12 @@ export interface Mode {
   view(): string;
   setView(id: string): void;
   hint(): string;
-  /** The names of the models being compared against that the view in use shows, in order, safe to put in markup. */
-  legend(): string[];
+  /** The models being compared against that the view in use shows, in the order they stand. */
+  legend(): Compared[];
+  /** Every comparison there is, when the view in use has room for only one of several: one is then chosen. Otherwise null. */
+  choices(): Compared[] | null;
+  /** Stand this one of the comparisons beside the person's own in the views that have room for only one. */
+  choose(slot: number): void;
   /** A line or two saying what a picture of the comparison shows. */
   caption(): string[];
   /** Build the cards once. */

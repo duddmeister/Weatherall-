@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { WHO, type Guides } from './guides';
+import { WHO, type Guides, type Who } from './guides';
 import { CANAL } from '../data/vagina';
 import { sight } from '../lib/sight';
 import { len, type Unit } from '../lib/units';
@@ -93,15 +93,16 @@ export const MOUNT = 0.4;
 
 const v = (x: number, y: number, z = 0) => new Vector3(x, y, z);
 
-/** The views that can show every comparison at once. The others show the person's own model and the first comparison. */
+/** The views that can show every comparison at once. The others show the person's own model and one comparison. */
 export const SHOWS_ALL: ViewId[] = ['side', 'stack', 'girth'];
 
 /**
  * Where everything goes for a view. `sizes` is the person's own model and then each one it is
  * compared against. With `hanging`, the standing views hang the models from a rail instead, the
- * way a soft penis actually sits.
+ * way a soft penis actually sits. `second` is which comparison the second of a pair is, so that
+ * its figures are written in its own colour.
  */
-export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angle = 0, ownDepth: number | null = null): Layout {
+export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angle = 0, ownDepth: number | null = null, second: Who = 'ref'): Layout {
   const [a, b] = sizes;
   if (view === 'own') return ownLayout(a, angle);
   if (sizes.length > 2) {
@@ -148,11 +149,11 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
         if (over) {
           g.ruler(v(maxR + 1.9, y0), down, v(1, 0), rulerLength, unit);
           g.dimension(v(0, y0), v(0, y0 - a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.3);
-          g.dimension(v(0, y0), v(0, y0 - b.length), v(-(maxR + 2.0), 0), len(b.length, unit), 'ref', 'l', 0.7);
+          g.dimension(v(0, y0), v(0, y0 - b.length), v(-(maxR + 2.0), 0), len(b.length, unit), second, 'l', 0.7);
         } else {
           g.ruler(v(0, y0), down, v(1, 0), rulerLength, unit);
           g.dimension(v(-s, y0), v(-s, y0 - a.length), v(-(a.reach + 0.65), 0), len(a.length, unit), 'you', 'l');
-          g.dimension(v(s, y0), v(s, y0 - b.length), v(b.reach + 0.65, 0), len(b.length, unit), 'ref', 'r');
+          g.dimension(v(s, y0), v(s, y0 - b.length), v(b.reach + 0.65, 0), len(b.length, unit), second, 'r');
         }
       },
     };
@@ -184,7 +185,7 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
       draw(g, unit) {
         g.ruler(v(0, y0), up, cross, rulerLength, unit);
         g.dimension(v(-s, y0), v(-s, y0 + a.length), v(-(a.reach + 0.65), 0), len(a.length, unit), 'you', 'l');
-        g.dimension(v(s, y0), v(s, y0 + b.length), v(b.reach + 0.65, 0), len(b.length, unit), 'ref', 'r');
+        g.dimension(v(s, y0), v(s, y0 + b.length), v(b.reach + 0.65, 0), len(b.length, unit), second, 'r');
       },
     };
   }
@@ -214,7 +215,7 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
       draw(g, unit) {
         g.ruler(v(x0, 0.95), dir, v(0, -1), rulerLength, unit);
         g.dimension(v(x0, ya), v(x0 + a.length, ya), v(0, a.reach + 0.9), len(a.length, unit), 'you');
-        g.dimension(v(x0, yb), v(x0 + b.length, yb), v(0, b.reach + 0.9), len(b.length, unit), 'ref');
+        g.dimension(v(x0, yb), v(x0 + b.length, yb), v(0, b.reach + 0.9), len(b.length, unit), second);
       },
     };
   }
@@ -263,7 +264,7 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
         g.label(v(cervix, marks), t`cervix ${len(cervix, unit)}`, 'note', 'c', 0, -37);
         g.label(v(depth, marks), t`deepest point ${len(depth, unit)}`, 'note', 'c', 0, -13);
         g.dimension(v(-gapA, y), v(a.length - gapA, y), v(0, -(r + 0.3)), len(a.length, unit), 'you', 'c', 0.3);
-        g.dimension(v(-gapB, y), v(b.length - gapB, y), v(0, -(r + 1.15)), len(b.length, unit), 'ref', 'c', 0.72);
+        g.dimension(v(-gapB, y), v(b.length - gapB, y), v(0, -(r + 1.15)), len(b.length, unit), second, 'c', 0.72);
       },
     };
   }
@@ -308,7 +309,7 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
           );
         }
         g.dimension(v(ta - a.length, y), v(ta, y), v(0, dimY), len(a.length, unit), 'you');
-        g.dimension(v(tb, y), v(tb + b.length, y), v(0, dimY), len(b.length, unit), 'ref');
+        g.dimension(v(tb, y), v(tb + b.length, y), v(0, dimY), len(b.length, unit), second);
       },
     };
   }
@@ -337,7 +338,7 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
       draw(g, unit) {
         g.ruler(v(maxR + 1.9, y0), dir, v(1, 0), rulerLength, unit);
         g.dimension(base, v(0, y0 + a.length), v(-(maxR + 1.1), 0), len(a.length, unit), 'you', 'l', 0.7);
-        g.dimension(base, v(0, y0 + b.length), v(-(maxR + 2.0), 0), len(b.length, unit), 'ref', 'l', 0.3);
+        g.dimension(base, v(0, y0 + b.length), v(-(maxR + 2.0), 0), len(b.length, unit), second, 'l', 0.3);
       },
     };
   }
@@ -363,9 +364,9 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
       const wa = a.below + a.above;
       const wb = b.below + b.above;
       g.dimension(v(-s - a.half, wa), v(-s + a.half, wa), v(0, 0.8), t`${len(a.half * 2, unit)} wide`, 'you');
-      g.dimension(v(s - b.half, wb), v(s + b.half, wb), v(0, 0.8), t`${len(b.half * 2, unit)} wide`, 'ref');
+      g.dimension(v(s - b.half, wb), v(s + b.half, wb), v(0, 0.8), t`${len(b.half * 2, unit)} wide`, second);
       g.label(v(-s, top + 2.2), t`${len(a.girth, unit)} around`, 'you');
-      g.label(v(s, top + 2.2), t`${len(b.girth, unit)} around`, 'ref');
+      g.label(v(s, top + 2.2), t`${len(b.girth, unit)} around`, second);
     },
   };
 }
