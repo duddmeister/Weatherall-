@@ -352,9 +352,13 @@ function render(): void {
   $('calibrate-open').textContent = s.pxPerCm ? t('Recalibrate') : t('Calibrate');
   el.hint.textContent = real ? t('Shown at real size. Drag to move around.') : mode.hint();
   stage?.setHintHeight(el.hint.offsetHeight);
-  const versus = mode.referenceLabel();
+  // Yours, then each comparison the view shows, in the order they stand and in their own colours.
+  const versus = mode.legend();
   el.legend.innerHTML =
-    `<span><i class="sw sw-you"></i>${t('You')}</span>` + (versus ? `<span><i class="sw sw-ref"></i>${versus}</span>` : '');
+    `<span><i class="sw sw-you"></i>${t('You')}</span>` +
+    versus.map((name, i) => `<span><i class="sw sw-ref${i ? i + 1 : ''}"></i><b>${name}</b></span>`).join('');
+  el.legend.classList.toggle('is-many', versus.length > 2);
+  stage?.setLegendHeight(el.legend.offsetHeight);
 
   // A mode shows this control only for the view that needs it.
   $('scrub').hidden = true;

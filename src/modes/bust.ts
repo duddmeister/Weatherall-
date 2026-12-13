@@ -13,12 +13,15 @@ import { METHOD_LABEL } from '../data/studies';
 import { fitAdvice, sisterSizes } from '../lib/fit';
 import { logNormalPercentile, percentDiff, percentile, percentileLabel } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
-import { BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
+import { BUST_SHOWS_ALL, BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
 import { breastVolume, bustForVolume, sideTapes, sideVolumes, skewForSides, solveShape, type BustSize } from '../scene/torso-shape';
-import { BUST_LIMITS, clamp, type AppState, type Compare } from '../state';
+import { BUST_LIMITS, clamp, MOST_EXTRAS, type AppState, type BustExtra, type Compare } from '../state';
 import {
   differenceRows,
   escapeHtml,
+  ExtrasList,
+  type ExtraChoices,
+  type ExtraRow,
   historyOf,
   share,
   mark,
@@ -64,6 +67,7 @@ export class BustMode implements Mode {
   private ifKey = '';
   private ifSize: BustSize = { under: 0, bust: 0 };
   private saved!: SavedCard;
+  private extras!: ExtrasList;
 
   constructor(private readonly app: App) {
     this.exhibit = app.kit ? new BustExhibit(app.kit) : null;
@@ -82,21 +86,47 @@ export class BustMode implements Mode {
   }
 
   hint(): string {
-    return t('Drag a breast to move it. Drag around to turn the view.');
+    // With more than one comparison, say so when the view can only show one of them.
+    const only = this.s.extras.length > 0 && this.showing() === 1 ? ` ${t('This view shows the first comparison only.')}` : '';
+    return t('Drag a breast to move it. Drag around to turn the view.') + only;
   }
 
-  referenceLabel(): string {
-    if (this.s.compare === 'custom') return this.s.customLabel ? escapeHtml(this.s.customLabel) : t('Custom size');
-    return t`${resolveBust(this.s.study).study.label} average`;
+  legend(): string[] {
+    return this.versus()
+      .slice(0, this.showing())
+      .map((x) => escapeHtml(x.name));
+  }
+
+  /** Everything the person's own is being compared against, the main one first. */
+  private versus(): { name: string; size: BustSize }[] {
+    const s = this.s;
+    const ref = resolveBust(s.study);
+    const name = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
+    return [{ name, size: this.target(ref) }, ...s.extras.map((e) => this.extra(e))];
+  }
+
+  /** What one of the further comparisons comes to. */
+  private extra(e: BustExtra): { name: string; size: BustSize } {
+    if (e.kind === 'custom') return { name: e.label ?? t('Custom size'), size: e.size };
+    const ref = resolveBust(e.study);
+    return { name: t`${ref.study.label} average`, size: { under: ref.under.mean, bust: ref.bust.mean } };
+  }
+
+  /** How many of them the view in use shows: all, or the first. */
+  private showing(): number {
+    return BUST_SHOWS_ALL.includes(this.s.view) ? 1 + this.s.extras.length : 1;
   }
 
   caption(): string[] {
     const s = this.s;
     const u = this.app.state.unit;
-    const ref = resolveBust(s.study);
     const say = (m: BustSize) => t`${len(m.under, u)} under-bust, ${len(m.bust, u)} bust`;
-    const versus = s.compare === 'custom' ? (s.customLabel ?? t('Custom size')) : t`${ref.study.label} average`;
-    return [t`You: ${say(s.size)}`, `${versus}: ${say(this.target(ref))}`];
+    return [
+      t`You: ${say(s.size)}`,
+      ...this.versus()
+        .slice(0, this.showing())
+        .map((x) => `${x.name}: ${say(x.size)}`),
+    ];
   }
 
   private target(ref: BustReference): BustSize {
@@ -163,11 +193,13 @@ export class BustMode implements Mode {
         <p class="note" data-custom-note hidden>Percentiles further down still come from a study:</p>
         <select data-study aria-label="Reference study"></select>
         <div class="study" data-meta></div>
+        <div data-extras></div>
       </section>
 
       <section class="card" aria-labelledby="b-diff">
         <h2 id="b-diff">The difference</h2>
         <div class="cmp" data-cmp></div>
+        <div data-all hidden></div>
         <p class="fine" data-sides hidden></p>
         <p class="fine">
           Volume is the model's own estimate for one breast, worked out from the shape that fits your two
@@ -385,6 +417,52 @@ export class BustMode implements Mode {
     );
 
     pick(this.q('[data-compare]'), (v) => this.app.update((s) => (s.bust.compare = v as Compare)));
+
+    const change = (id: string, with_: (e: BustExtra, s: AppState) => void) =>
+      this.app.update((s) => {
+        const e = s.bust.extras.find((x) => x.id === id);
+        if (e) with_(e, s);
+      });
+    this.extras = new ExtrasList({
+      note: t('Up to six comparisons in all. Side by side, Profile and From above show every one; the other views show the first.'),
+      onAdd: () =>
+        this.app.update((s) => {
+          const b = s.bust;
+          if (b.extras.length >= MOST_EXTRAS) return;
+          // Start on a study that is not already on show; once they all are, on a size to type.
+          const taken = new Set([b.compare === 'study' ? b.study : '', ...b.extras.filter((e) => e.kind === 'study').map((e) => e.study)]);
+          const next = BUST_STUDIES.find((st) => !taken.has(st.id));
+          b.extras.push({ id: newId(), kind: next ? 'study' : 'custom', study: next?.id ?? b.study, size: { ...b.custom }, label: null });
+        }),
+      onRemove: (id) => this.app.update((s) => (s.bust.extras = s.bust.extras.filter((e) => e.id !== id))),
+      onChoose: (id, choice) =>
+        change(id, (e, s) => {
+          if (choice.startsWith('study:')) {
+            e.kind = 'study';
+            e.study = choice.slice(6);
+            e.label = null;
+          } else if (choice.startsWith('saved:')) {
+            const set = s.saved.find((x) => x.id === choice.slice(6));
+            if (!set?.bust) return;
+            e.kind = 'custom';
+            e.size = { ...set.bust.size };
+            e.label = set.name;
+          } else if (choice === 'custom' && e.kind === 'study') {
+            // Start from the average it was showing, so that nothing jumps.
+            const ref = resolveBust(e.study);
+            e.size = settle({ under: ref.under.mean, bust: ref.bust.mean }, 'bust');
+            e.kind = 'custom';
+            e.label = null;
+          }
+        }),
+      onField: (id, key, cm) =>
+        change(id, (e) => {
+          const k = key as keyof BustSize;
+          e.size = settle({ ...e.size, [k]: cm }, k);
+          e.label = null;
+        }),
+    });
+    this.q('[data-extras]').append(this.extras.el);
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.bust.study = select.value)));
 
@@ -422,6 +500,8 @@ export class BustMode implements Mode {
     const me = s.size;
     const target = this.target(ref);
     const custom = s.compare === 'custom';
+    const versus = this.versus();
+    this.renderExtras(versus);
 
     mark(this.q('[data-compare]'), s.compare);
     this.q('[data-example]').hidden = s.edited;
@@ -582,13 +662,56 @@ export class BustMode implements Mode {
 
     this.exhibit?.set({
       user: me,
-      ref: target,
+      refs: versus.map((x) => x.size),
       form: s.form,
       unit: u,
       view: s.view,
       tone: this.app.state.tone,
       guides: this.app.state.guides,
     });
+  }
+
+  /** The rows of further comparisons, and the table that sets every comparison beside yours. */
+  private renderExtras(versus: { name: string; size: BustSize }[]): void {
+    const s = this.s;
+    const u = this.app.state.unit;
+    const sets = this.app.state.saved.filter((e) => e.mode === 'bust' && e.bust);
+    const choices: ExtraChoices[] = [
+      { heading: t('Study averages'), items: BUST_STUDIES.map((st) => ({ value: `study:${st.id}`, label: `${st.label} · ${st.region}` })) },
+      ...(sets.length ? [{ heading: t('Saved sets'), items: sets.map((e) => ({ value: `saved:${e.id}`, label: e.name })) }] : []),
+      { heading: t('Your own numbers'), items: [{ value: 'custom', label: t('Custom size') }] },
+    ];
+    const rows: ExtraRow[] = s.extras.map((e, i) => {
+      const x = versus[i + 1];
+      if (e.kind === 'study') return { id: e.id, choice: `study:${e.study}`, says: t`${len(x.size.under, u)} under-bust, ${len(x.size.bust, u)} bust` };
+      return {
+        id: e.id,
+        choice: e.label ? 'kept' : 'custom',
+        kept: e.label ?? undefined,
+        fields: [
+          { key: 'under', label: t('Under-bust'), value: x.size.under, limits: BUST_LIMITS.under },
+          { key: 'bust', label: t('Bust'), value: x.size.bust, limits: BUST_LIMITS.bust },
+        ],
+      };
+    });
+    this.extras.update(rows, choices, u, s.extras.length < MOST_EXTRAS);
+
+    const all = this.q('[data-all]');
+    all.hidden = s.extras.length === 0;
+    if (all.hidden) return;
+    const me = s.size;
+    all.innerHTML = `
+      <h3 class="sub">${t('Every comparison')}</h3>
+      <table class="all">
+        <thead><tr><th></th><th scope="col">${t('Under-bust')}</th><th scope="col">${t('Bust')}</th></tr></thead>
+        <tbody>${versus
+          .map(
+            (x, i) =>
+              `<tr><th scope="row"><i class="sw sw-ref${i ? i + 1 : ''}"></i>${escapeHtml(x.name)}</th><td>${len(x.size.under, u)}<small>${signedLen(me.under - x.size.under, u)}</small></td><td>${len(x.size.bust, u)}<small>${signedLen(me.bust - x.size.bust, u)}</small></td></tr>`,
+          )
+          .join('')}</tbody>
+      </table>
+      <p class="fine">${t('The small figure is how much bigger or smaller yours is.')}</p>`;
   }
 
   /** Change the person's two measurements. If each side is measured, the sides keep their share of the new bust. */
@@ -726,6 +849,17 @@ export class BustMode implements Mode {
           [t('Volume, one breast'), against(vol(myVol, u), vol(refVol, u), signedVol(myVol - refVol, u))],
         ],
       },
+      // Whatever else stands beside it.
+      ...(s.extras.length
+        ? [
+            {
+              title: t('Also compared with'),
+              rows: this.versus()
+                .slice(1)
+                .map((x): [string, string] => [x.name, t`${len(x.size.under, u)} under-bust, ${len(x.size.bust, u)} bust`]),
+            },
+          ]
+        : []),
       {
         title: t`Where you fall in ${ref.study.label}`,
         rows: [

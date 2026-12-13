@@ -124,6 +124,184 @@ export class Slide {
   }
 }
 
+/** One further comparison, as its row in the list shows it. */
+export interface ExtraRow {
+  id: string;
+  /** What its chooser has picked: one of the choices offered, or `kept` for a size taken from a saved set. */
+  choice: string;
+  /** The name to show for `kept`. */
+  kept?: string;
+  /** What it comes to, in words, when it is not a size to type. */
+  says?: string;
+  /** The numbers to type, when it is. */
+  fields?: { key: string; label: string; value: number; limits: [number, number] }[];
+  /** Circumcised or not, in the mode that has that. */
+  cut?: boolean;
+}
+
+/** A group of things one of the further comparisons can be. */
+export interface ExtraChoices {
+  heading: string;
+  items: { value: string; label: string; disabled?: boolean }[];
+}
+
+/**
+ * The comparisons that stand beside the main one: a row each, with a chooser for what it is,
+ * its numbers, and a way to take it away again.
+ */
+export class ExtrasList {
+  readonly el = document.createElement('div');
+  private readonly list: HTMLElement;
+  private readonly add: HTMLButtonElement;
+  private shape = '';
+  private rows: ExtraRow[] = [];
+  private unit: Unit = 'cm';
+
+  constructor(
+    o: {
+      /** A line under the list saying where the extra ones are shown. */
+      note: string;
+      onAdd: () => void;
+      onRemove: (id: string) => void;
+      onChoose: (id: string, choice: string) => void;
+      onField: (id: string, key: string, cm: number) => void;
+      onCut?: (id: string, cut: boolean) => void;
+    },
+  ) {
+    this.el.className = 'extras';
+    this.el.innerHTML = `
+      <h3 class="sub">${t('More to compare')}</h3>
+      <div class="extra-list"></div>
+      <button type="button" class="btn btn-quiet" data-add>${t('Add another comparison')}</button>
+      <p class="fine">${o.note}</p>`;
+    this.list = this.el.querySelector<HTMLElement>('.extra-list')!;
+    this.add = this.el.querySelector<HTMLButtonElement>('[data-add]')!;
+    this.add.addEventListener('click', () => o.onAdd());
+
+    const idOf = (target: EventTarget | null) => (target as HTMLElement).closest<HTMLElement>('.extra')?.dataset.id;
+    this.list.addEventListener('click', (e) => {
+      const id = idOf(e.target);
+      const hit = e.target as HTMLElement;
+      if (!id) return;
+      if (hit.closest('.extra-x')) return o.onRemove(id);
+      const way = hit.closest<HTMLButtonElement>('button[data-v]');
+      if (way) o.onCut?.(id, way.dataset.v === 'cut');
+    });
+    this.list.addEventListener('change', (e) => {
+      const id = idOf(e.target);
+      const hit = e.target as HTMLElement;
+      if (!id) return;
+      if (hit instanceof HTMLSelectElement) return o.onChoose(id, hit.value);
+      if (hit instanceof HTMLInputElement) {
+        const field = this.field(id, hit.dataset.key!);
+        if (!field) return;
+        const v = Number(hit.value);
+        if (hit.value.trim() !== '' && Number.isFinite(v)) o.onField(id, field.key, clamp(toCm(v, this.unit), field.limits));
+        // Whatever was typed, the box ends up showing the size as it now stands.
+        const now = this.field(id, field.key);
+        if (now) hit.value = raw(now.value, this.unit);
+      }
+    });
+    this.list.addEventListener('input', (e) => {
+      const id = idOf(e.target);
+      const hit = e.target as HTMLElement;
+      if (!id || !(hit instanceof HTMLInputElement)) return;
+      const field = this.field(id, hit.dataset.key!);
+      const v = Number(hit.value);
+      if (!field || hit.value.trim() === '' || !Number.isFinite(v)) return;
+      const cm = toCm(v, this.unit);
+      if (cm >= field.limits[0] && cm <= field.limits[1]) o.onField(id, field.key, cm);
+    });
+    this.list.addEventListener('focusin', (e) => {
+      if (e.target instanceof HTMLInputElement) e.target.select();
+    });
+    this.list.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.target.blur();
+    });
+  }
+
+  private field(id: string, key: string) {
+    return this.rows.find((r) => r.id === id)?.fields?.find((f) => f.key === key);
+  }
+
+  /** `room` is whether another can still be added. */
+  update(rows: ExtraRow[], choices: ExtraChoices[], unit: Unit, room: boolean): void {
+    this.rows = rows;
+    this.unit = unit;
+    this.add.hidden = !room;
+    // The rows are only rebuilt when what they are changes, so that typing in one is not interrupted.
+    const shape = JSON.stringify([unit, choices, rows.map((r) => [r.id, r.choice, r.kept, r.fields?.map((f) => f.key), r.cut === undefined])]);
+    if (shape !== this.shape) {
+      this.shape = shape;
+      const typing = document.activeElement;
+      const held =
+        typing instanceof HTMLInputElement && this.list.contains(typing)
+          ? { id: typing.closest<HTMLElement>('.extra')!.dataset.id!, key: typing.dataset.key!, value: typing.value }
+          : null;
+      this.list.innerHTML = rows
+        .map((r, i) => {
+          const options =
+            (r.choice === 'kept' ? `<option value="kept">${escapeHtml(r.kept ?? '')}</option>` : '') +
+            choices
+              .map(
+                (g) =>
+                  `<optgroup label="${escapeHtml(g.heading)}">${g.items
+                    .map((it) => `<option value="${escapeHtml(it.value)}"${it.disabled ? ' disabled' : ''}>${escapeHtml(it.label)}</option>`)
+                    .join('')}</optgroup>`,
+              )
+              .join('');
+          const fields = r.fields
+            ? `<div class="extra-fields">${r.fields
+                .map(
+                  (f) =>
+                    `<label class="mini"><span>${escapeHtml(f.label)}</span><input type="number" inputmode="decimal" autocomplete="off" enterkeyhint="done" data-key="${f.key}" /><span class="unit">${unit}</span></label>`,
+                )
+                .join('')}</div>`
+            : '<p class="extra-says"></p>';
+          const cut =
+            r.cut === undefined
+              ? ''
+              : `<div class="seg seg-small" role="group" aria-label="${t('Circumcision')}"><button type="button" data-v="cut">${t('Circumcised')}</button><button type="button" data-v="uncut">${t('Uncircumcised')}</button></div>`;
+          // The first row is the second comparison: the main one has the first colour.
+          return `<div class="extra" data-id="${escapeHtml(r.id)}">
+            <div class="extra-head">
+              <i class="sw sw-ref${i + 2}"></i>
+              <select aria-label="${t('Compare with')}">${options}</select>
+              <button type="button" class="extra-x" aria-label="${t('Remove this comparison')}">×</button>
+            </div>
+            ${fields}${cut}
+          </div>`;
+        })
+        .join('');
+      if (held) {
+        const again = this.list.querySelector<HTMLInputElement>(`.extra[data-id="${CSS.escape(held.id)}"] input[data-key="${held.key}"]`);
+        if (again) {
+          again.value = held.value;
+          again.focus({ preventScroll: true });
+        }
+      }
+    }
+    const els = this.list.querySelectorAll<HTMLElement>('.extra');
+    rows.forEach((r, i) => {
+      const el = els[i];
+      if (!el) return;
+      el.querySelector<HTMLSelectElement>('select')!.value = r.choice;
+      const says = el.querySelector<HTMLElement>('.extra-says');
+      if (says) says.textContent = r.says ?? '';
+      for (const f of r.fields ?? []) {
+        const box = el.querySelector<HTMLInputElement>(`input[data-key="${f.key}"]`);
+        if (!box) continue;
+        box.min = fromCm(f.limits[0], unit).toFixed(decimals(unit));
+        box.max = fromCm(f.limits[1], unit).toFixed(decimals(unit));
+        box.step = unit === 'cm' ? '0.1' : '0.05';
+        if (document.activeElement !== box) box.value = raw(f.value, unit);
+      }
+      const seg = el.querySelector<HTMLElement>('.seg');
+      if (seg && r.cut !== undefined) mark(seg, r.cut ? 'cut' : 'uncut');
+    });
+  }
+}
+
 /** Points on a study's bell curve, as z-scores, offered as quick custom sizes. */
 const PRESETS: [string, number][] = [
   [ordinal(5), -1.6449],

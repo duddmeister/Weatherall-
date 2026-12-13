@@ -16,39 +16,60 @@ import {
   type Shape,
 } from './torso-shape';
 
-const COLS = 240;
-const SEAM = COLS + 1;
-const BODY_ROWS = 196;
-/** Below the body rows: centre, cap ring, bevel. The same again above. */
-const ROWS = BODY_ROWS + 6;
-const PHIS = angles(COLS);
 /** How rounded the cut edges at the foot and the neck are, in cm. */
 const BEVEL = 1.2;
-/** The most points a tape loop can have. */
-const TAPE_POINTS = SEAM * 2;
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+/** How finely a model is drawn: the points round it and up it, and what follows from those. */
+interface Grid {
+  COLS: number;
+  SEAM: number;
+  BODY_ROWS: number;
+  /** Below the body rows: centre, cap ring, bevel. The same again above. */
+  ROWS: number;
+  PHIS: Float32Array;
+  /** A repeatable scatter of small differences, so that skin is not one flat colour: one value for each point of the surface. */
+  MOTTLE: Float32Array;
+  /** The most points a tape loop can have. */
+  TAPE_POINTS: number;
+}
 
-/** A repeatable scatter of small differences, so that skin is not one flat colour: one value for each point of the surface. */
-const MOTTLE = (() => {
-  const out = new Float32Array(ROWS * SEAM);
+/**
+ * Full detail for the two models that are always there; lighter for the further comparisons that
+ * stand beside them, which are seen smaller and can be several.
+ */
+export type Detail = 'full' | 'light';
+const SIZES: Record<Detail, [cols: number, rows: number]> = { full: [240, 196], light: [168, 138] };
+const GRIDS = new Map<Detail, Grid>();
+
+function gridFor(detail: Detail): Grid {
+  let g = GRIDS.get(detail);
+  if (g) return g;
+  const [COLS, BODY_ROWS] = SIZES[detail];
+  const SEAM = COLS + 1;
+  const ROWS = BODY_ROWS + 6;
+  const MOTTLE = new Float32Array(ROWS * SEAM);
   for (let j = 0; j < ROWS; j++) {
     for (let i = 0; i <= COLS; i++) {
       const a = (i % COLS) / COLS;
       const x = Math.sin(a * Math.PI * 2) * 9;
       const z = Math.cos(a * Math.PI * 2) * 9;
-      const y = j * 0.21;
-      out[j * SEAM + i] =
+      // The same pattern whatever the detail: it is laid by how far up the model a row is.
+      const y = (j / ROWS) * 42;
+      MOTTLE[j * SEAM + i] =
         Math.sin(x * 0.9 + y * 0.53 + 1.7) * Math.sin(y * 0.71 - z * 0.8 + 0.4) * 0.6 +
         Math.sin(x * 2.3 - y * 1.9 + z * 2.1) * 0.25 +
         Math.sin(x * 5.1 + y * 4.3 - z * 3.7 + 2.2) * 0.15;
     }
   }
-  return out;
-})();
+  g = { COLS, SEAM, BODY_ROWS, ROWS, PHIS: angles(COLS), MOTTLE, TAPE_POINTS: SEAM * 2 };
+  GRIDS.set(detail, g);
+  return g;
+}
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /**
  * One chest model: a torso from the waist to the neck with a breast either
@@ -72,24 +93,20 @@ export class Torso {
     { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1 },
   ];
 
-  private readonly rest = new Float32Array(ROWS * SEAM * 3);
-  private readonly positions = new Float32Array(ROWS * SEAM * 3);
-  private readonly normals = new Float32Array(ROWS * SEAM * 3);
-  private readonly colors = new Float32Array(ROWS * SEAM * 3);
+  private readonly rest: Float32Array;
+  private readonly positions: Float32Array;
+  private readonly normals: Float32Array;
+  private readonly colors: Float32Array;
   /** How much each vertex follows the left and right breast, 0–1. */
-  private readonly wl = new Float32Array(ROWS * SEAM);
-  private readonly wr = new Float32Array(ROWS * SEAM);
+  private readonly wl: Float32Array;
+  private readonly wr: Float32Array;
   /** Distance of each vertex from the nearer nipple, for colouring. */
-  private readonly near = new Float32Array(ROWS * SEAM);
+  private readonly near: Float32Array;
   /** How much each vertex sits in a crease or under an overhang, 0–1: it is drawn darker. */
-  private readonly shade = new Float32Array(ROWS * SEAM);
-  private readonly rowY = new Float32Array(ROWS);
-  private readonly ring: Ring = {
-    xyz: new Float32Array(COLS * 3),
-    arc: new Float32Array(COLS),
-    left: new Float32Array(COLS),
-    right: new Float32Array(COLS),
-  };
+  private readonly shade: Float32Array;
+  private readonly rowY: Float32Array;
+  private readonly ring: Ring;
+  private readonly grid: Grid;
   /** The rows a breast reaches: only these move when one is pushed. */
   private moveFrom = 0;
   private moveTo = 0;
@@ -100,7 +117,19 @@ export class Torso {
   private size: BustSize = { under: 0, bust: 0 };
   private form: BustForm = EVEN;
 
-  constructor(material: THREE.Material, tapeMaterial: THREE.LineBasicMaterial) {
+  constructor(material: THREE.Material, tapeMaterial: THREE.LineBasicMaterial, detail: Detail = 'full') {
+    this.grid = gridFor(detail);
+    const { COLS, SEAM, ROWS, TAPE_POINTS } = this.grid;
+    this.rest = new Float32Array(ROWS * SEAM * 3);
+    this.positions = new Float32Array(ROWS * SEAM * 3);
+    this.normals = new Float32Array(ROWS * SEAM * 3);
+    this.colors = new Float32Array(ROWS * SEAM * 3);
+    this.wl = new Float32Array(ROWS * SEAM);
+    this.wr = new Float32Array(ROWS * SEAM);
+    this.near = new Float32Array(ROWS * SEAM);
+    this.shade = new Float32Array(ROWS * SEAM);
+    this.rowY = new Float32Array(ROWS);
+    this.ring = { xyz: new Float32Array(COLS * 3), arc: new Float32Array(COLS), left: new Float32Array(COLS), right: new Float32Array(COLS) };
     const g = this.geometry;
     g.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('normal', new THREE.BufferAttribute(this.normals, 3).setUsage(THREE.DynamicDrawUsage));
@@ -146,6 +175,7 @@ export class Torso {
 
   /** Heights of the rows: close together where a breast is and over the shoulders, further apart elsewhere. */
   private layRows(s: Shape): void {
+    const { BODY_ROWS, ROWS } = this.grid;
     const from = BEVEL;
     const to = s.top - BEVEL;
     const N = 320;
@@ -173,6 +203,7 @@ export class Torso {
   }
 
   setShape(size: BustSize, form: BustForm = EVEN): void {
+    const { COLS, SEAM, ROWS, PHIS } = this.grid;
     if (
       size.under === this.size.under &&
       size.bust === this.size.bust &&
@@ -247,6 +278,7 @@ export class Torso {
 
   /** Mark what lies in the crease under a breast, in the shadow beneath one that hangs, and between two that meet. */
   private shadeCreases(s: Shape): void {
+    const { COLS, SEAM, ROWS } = this.grid;
     const R = this.rest;
     const shade = this.shade;
     shade.fill(0);
@@ -284,6 +316,7 @@ export class Torso {
 
   /** Stand the nipples up from the surface, and note how far every point is from one. */
   private raiseNipples(s: Shape): void {
+    const { COLS, SEAM, ROWS } = this.grid;
     const R = this.rest;
     const near = this.near;
     near.fill(99);
@@ -319,6 +352,7 @@ export class Torso {
 
   /** Tape loops, a hair proud of the skin so they do not sink into it. */
   private layTapes(s: Shape): void {
+    const { COLS, PHIS, TAPE_POINTS } = this.grid;
     const lift = 1.012;
     const fold = ringAt(bare(s), s.fold, PHIS, { plain: true, into: this.ring }).xyz;
     const under = this.underLoop.geometry.attributes.position as THREE.BufferAttribute;
@@ -335,6 +369,7 @@ export class Torso {
   }
 
   private paint(): void {
+    const { SEAM, ROWS, MOTTLE } = this.grid;
     const s = this.shape;
     const skin = this.tone;
     const hsl = { h: 0, s: 0, l: 0 };
@@ -386,6 +421,7 @@ export class Torso {
 
   /** Move each breast by its offset and refresh the surface normals. */
   apply(left: THREE.Vector3, right: THREE.Vector3): void {
+    const { COLS, SEAM, ROWS } = this.grid;
     const P = this.positions;
     const R = this.rest;
     const N = this.normals;

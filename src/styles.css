@@ -11,6 +11,12 @@
   --line-2: #b3bdc5;
   --you: #257de0;
   --ref: #f47230;
+  /* Further comparisons, in a fixed order that keeps neighbours apart for colour-blind eyes too. */
+  --ref2: #00b894;
+  --ref3: #f2a600;
+  --ref4: #ee7fac;
+  --ref5: #008a17;
+  --ref6: #6a4ce2;
   --alt: #00b894;
   --canal: #bf4a74;
   --stage-hi: #fbfcfd;
@@ -32,6 +38,11 @@
     --line-2: #3f4b55;
     --you: #338ced;
     --ref: #e76624;
+    --ref2: #00a888;
+    --ref3: #d28e05;
+    --ref4: #e24d8b;
+    --ref5: #0aac23;
+    --ref6: #9887ef;
     --alt: #00a888;
     --canal: #ee8fb1;
     --stage-hi: #2b3640;
@@ -50,6 +61,11 @@
   --line-2: #3f4b55;
   --you: #338ced;
   --ref: #e76624;
+  --ref2: #00a888;
+  --ref3: #d28e05;
+  --ref4: #e24d8b;
+  --ref5: #0aac23;
+  --ref6: #9887ef;
   --alt: #00a888;
   --canal: #ee8fb1;
   --stage-hi: #2b3640;
@@ -185,7 +201,7 @@ select {
 }
 
 .mark-you,
-.mark-ref {
+[class*='mark-ref'] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -200,7 +216,7 @@ select {
 }
 
 .mark-you::before,
-.mark-ref::before,
+[class*='mark-ref']::before,
 .sw {
   content: '';
   width: 8px;
@@ -213,6 +229,31 @@ select {
 .mark-ref::before,
 .sw-ref {
   background: var(--ref);
+}
+
+.mark-ref2::before,
+.sw-ref2 {
+  background: var(--ref2);
+}
+
+.mark-ref3::before,
+.sw-ref3 {
+  background: var(--ref3);
+}
+
+.mark-ref4::before,
+.sw-ref4 {
+  background: var(--ref4);
+}
+
+.mark-ref5::before,
+.sw-ref5 {
+  background: var(--ref5);
+}
+
+.mark-ref6::before,
+.sw-ref6 {
+  background: var(--ref6);
 }
 
 .legend {
@@ -232,6 +273,27 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+
+.legend b {
+  font-weight: inherit;
+}
+
+/* Several comparisons: smaller, closer together, and long names cut short so that they fit in two or three lines. */
+.legend.is-many {
+  gap: 2px 12px;
+  font-size: 11.5px;
+}
+
+.legend.is-many span {
+  gap: 5px;
+  max-width: 46%;
+}
+
+.legend.is-many b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sw {
@@ -603,6 +665,9 @@ h2 {
 #app.is-private .saved-sum,
 #app.is-private .scrub output,
 #app.is-private .slide-head output,
+#app.is-private .extra-says,
+#app.is-private .mini input,
+#app.is-private .all td,
 #app.is-private .bra select,
 .labels.is-private .mark {
   filter: blur(7px);
@@ -1323,6 +1388,157 @@ label.btn {
   gap: 8px;
 }
 
+/* Further comparisons: a row each */
+
+.extras {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.extras .sub {
+  margin: 4px 0 0;
+}
+
+.extra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.extra-list:empty {
+  display: none;
+}
+
+.extra {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.extra-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.extra-head .sw {
+  width: 12px;
+  height: 12px;
+}
+
+.extra-head select {
+  flex: 1;
+  min-width: 0;
+}
+
+.extra-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: none;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.extra-says {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.extra-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.mini {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mini input {
+  width: 5.5ch;
+  padding: 6px 7px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 9px;
+  background: var(--surface);
+  text-align: right;
+  font: 600 16px/1.1 var(--font-mono);
+  -moz-appearance: textfield;
+  appearance: textfield;
+  box-sizing: content-box;
+}
+
+.mini input::-webkit-outer-spin-button,
+.mini input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.mini input:focus-visible {
+  outline: none;
+  border-color: var(--ink);
+}
+
+/* Every comparison at a glance */
+
+.all {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.all th,
+.all td {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+
+.all thead th {
+  border-top: 0;
+  padding-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.all tbody th {
+  text-align: left;
+  font-weight: 600;
+  padding-right: 8px;
+}
+
+.all tbody th .sw {
+  display: inline-block;
+  margin-right: 7px;
+}
+
+.all td {
+  padding-left: 10px;
+  white-space: nowrap;
+}
+
+.all small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
 /* Plain sliders, for shape */
 
 .slides {
@@ -1942,7 +2158,7 @@ select {
   }
 
   .mark-you,
-  .mark-ref {
+  [class*='mark-ref'] {
     font-size: 13px;
   }
 }

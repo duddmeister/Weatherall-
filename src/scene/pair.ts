@@ -22,13 +22,14 @@ export interface PairShape {
 
 export interface PairData {
   user: { length: number; girth: number };
-  ref: { length: number; girth: number };
-  /** Applies to the user's model only; the reference stays plain. */
+  /** What it is compared against, the main one first: one to six. Each is circumcised or not in its own right. */
+  refs: { length: number; girth: number; cut: boolean }[];
+  /** Applies to the user's model only; the others stay plain. */
   shape: PairShape;
   firmness: Firmness;
-  /** Circumcised or not; applies to both models so the comparison is like for like. */
+  /** Whether the person's own model is circumcised. */
   cut: boolean;
-  /** How far the foreskin is drawn back, 0 covering the head to 1 behind it. Both models, and only if they have one. */
+  /** How far the foreskin is drawn back, 0 covering the head to 1 behind it. Every model that has one. */
   fore: number;
   unit: Unit;
   view: ViewId;
@@ -63,20 +64,25 @@ interface Rig {
   goalQuat: THREE.Quaternion;
   /** Which way the front of the body faces, if the pose says. */
   front: THREE.Vector3 | null;
+  /** Not yet shown in the view in use: when it is, it starts in its place. */
+  fresh: boolean;
 }
 
 const RAD = Math.PI / 180;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Two bendable models, yours and the reference, in whichever comparison view is chosen. */
+/** Bendable models, yours and whatever it is compared against, in whichever comparison view is chosen. */
 export class PairExhibit implements Exhibit {
   readonly root = new THREE.Group();
   revision = 0;
   viewKey = '';
   onChange: (() => void) | null = null;
 
-  private readonly rigs: [Rig, Rig];
-  private readonly slices: [Slice, Slice];
+  /** The person's own model first, then one for each comparison. More are made as they are needed. */
+  private readonly rigs: Rig[] = [];
+  private readonly slices: Slice[] = [];
+  /** The rigs the view in use shows. */
+  private live: Rig[] = [];
   private readonly skins: THREE.MeshPhysicalMaterial[];
   private readonly sacSkin: THREE.MeshPhysicalMaterial;
   /** What the canal of the inside view is drawn in: its wall, and a fainter second outline for the wall's thickness. */
@@ -85,11 +91,12 @@ export class PairExhibit implements Exhibit {
   private readonly rail: THREE.Mesh;
   private readonly capPaint = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide });
   private data: PairData | null = null;
-  private colors = { you: '#257de0', ref: '#f47230' };
+  private colors = { you: '#257de0', refs: ['#f47230'] };
   private layout: Layout | null = null;
   private rise: Rise | null = null;
   private riseT = 0;
-  private readonly shown = { ul: 0, ug: 0, rl: 0, rg: 0, fore: 0 };
+  /** The sizes as drawn, which glide toward the ones asked for. */
+  private readonly shown = { ul: 0, ug: 0, fore: 0, refs: [] as { l: number; g: number }[] };
   private first = true;
   private acc = 0;
 
@@ -99,20 +106,42 @@ export class PairExhibit implements Exhibit {
     // Looser, more wrinkled skin.
     this.sacSkin = kit.skin(0.6, 0.03, 1.5);
     this.sleeves = [shellMaterial(1, 2.2), shellMaterial(0.42, 1.5)];
-    const rig = (mirror: boolean): Rig => {
-      const body = new Body(this.skins, mirror);
+    this.ensure(2);
+    this.rail = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ color: 0x8a949c, roughness: 0.45, metalness: 0.2 }));
+    this.rail.rotation.z = Math.PI / 2;
+    this.rail.scale.set(0.2, 400, 0.2);
+    this.rail.castShadow = true;
+    this.rail.visible = false;
+    this.root.add(this.rail);
+  }
+
+  /** Make models until there are `count` of them. */
+  private ensure(count: number): void {
+    while (this.rigs.length < count) {
+      // Every other one has its veins on the other side, so that neighbours are not copies.
+      const body = new Body(this.skins, this.rigs.length % 2 === 1);
       const sac = new Sac(this.sacSkin);
       const canal = new Canal(this.sleeves[0], this.sleeves[1]);
       const paint = new THREE.MeshStandardMaterial({ roughness: 0.5 });
-      const mount = new THREE.Mesh(kit.disc, paint);
-      const post = new THREE.Mesh(kit.disc, paint);
+      const mount = new THREE.Mesh(this.kit.disc, paint);
+      const post = new THREE.Mesh(this.kit.disc, paint);
       mount.castShadow = post.castShadow = true;
       const cap = new THREE.Mesh(CAP, this.capPaint);
       cap.visible = false;
       const group = new THREE.Group();
       group.add(body.mesh, sac.mesh, mount, post, canal.group, cap);
       this.root.add(group);
-      return {
+      body.chain.floorY = 0;
+      const slice = new Slice(this.kit.bump);
+      slice.group.visible = false;
+      this.root.add(slice.group);
+      if (this.data) {
+        body.setTone(this.data.tone);
+        sac.setTone(this.data.tone);
+        slice.setTone(this.data.tone);
+      }
+      this.slices.push(slice);
+      this.rigs.push({
         group,
         goalAt: new THREE.Vector3(),
         goalTurn: new THREE.Quaternion(),
@@ -129,26 +158,19 @@ export class PairExhibit implements Exhibit {
         goalBase: new THREE.Vector3(),
         goalQuat: new THREE.Quaternion(),
         front: null,
-      };
-    };
-    this.rigs = [rig(false), rig(true)];
-    this.rigs[0].body.chain.floorY = this.rigs[1].body.chain.floorY = 0;
-    this.slices = [new Slice(kit.bump), new Slice(kit.bump)];
-    for (const s of this.slices) {
-      s.group.visible = false;
-      this.root.add(s.group);
+        fresh: true,
+      });
     }
-    this.rail = new THREE.Mesh(kit.disc, new THREE.MeshStandardMaterial({ color: 0x8a949c, roughness: 0.45, metalness: 0.2 }));
-    this.rail.rotation.z = Math.PI / 2;
-    this.rail.scale.set(0.2, 400, 0.2);
-    this.rail.castShadow = true;
-    this.rail.visible = false;
-    this.root.add(this.rail);
   }
 
   set(data: PairData): void {
     const prev = this.data;
     this.data = data;
+    this.ensure(1 + Math.max(1, data.refs.length));
+    // A comparison that has just been added appears at its size; only a change to one glides.
+    const drawn = this.shown.refs;
+    while (drawn.length < data.refs.length) drawn.push({ l: data.refs[drawn.length].length, g: data.refs[drawn.length].girth });
+    drawn.length = data.refs.length;
     if (!prev || prev.tone !== data.tone) {
       for (const r of this.rigs) {
         r.body.setTone(data.tone);
@@ -161,8 +183,6 @@ export class PairExhibit implements Exhibit {
     if (this.first) {
       this.shown.ul = data.user.length;
       this.shown.ug = data.user.girth;
-      this.shown.rl = data.ref.length;
-      this.shown.rg = data.ref.girth;
       this.shown.fore = this.foreGoal();
     }
     this.arrange();
@@ -178,16 +198,19 @@ export class PairExhibit implements Exhibit {
     }
   }
 
-  theme(colors: { you: string; ref: string; canal: string }): void {
+  theme(colors: { you: string; refs: string[]; canal: string }): void {
     for (const m of this.sleeves) m.uniforms.tint.value.set(colors.canal);
-    this.colors = colors;
+    this.colors = { you: colors.you, refs: colors.refs };
     this.paintMounts();
   }
 
   /** Each model's plate is in its owner's colour: the second is the person's own in the view that shows them twice. */
   private paintMounts(): void {
-    (this.rigs[0].mount.material as THREE.MeshStandardMaterial).color.set(this.colors.you);
-    (this.rigs[1].mount.material as THREE.MeshStandardMaterial).color.set(this.layout?.twin ? this.colors.you : this.colors.ref);
+    const { you, refs } = this.colors;
+    this.rigs.forEach((r, i) => {
+      const mine = i === 0 || (i === 1 && this.layout?.twin);
+      (r.mount.material as THREE.MeshStandardMaterial).color.set(mine ? you : (refs[i - 1] ?? refs[0]));
+    });
   }
 
   frame(): Frame | null {
@@ -204,13 +227,13 @@ export class PairExhibit implements Exhibit {
     return d.view === 'inside' ? 1 : d.fore;
   }
 
-  private size(length: number, girth: number, firmness: Firmness, slice: Slice, fore = this.shown.fore): Size {
+  private size(length: number, girth: number, firmness: Firmness, slice: Slice, cut: boolean, fore = this.shown.fore): Size {
     const sac = sacSize(girth);
     return {
       length,
       girth,
       reach: reach(girth, firmness),
-      over: overhang(length, girth, firmness, this.data!.cut, fore),
+      over: overhang(length, girth, firmness, cut, fore),
       half: slice.half,
       below: slice.below,
       above: slice.above,
@@ -229,8 +252,8 @@ export class PairExhibit implements Exhibit {
     if (rising) {
       // One model, seen from the side, changing between the two sets of numbers.
       this.rise = riseLayout(
-        this.size(d.rise.soft.length, d.rise.soft.girth, 'flaccid', this.slices[0], d.fore),
-        this.size(d.rise.hard.length, d.rise.hard.girth, 'erect', this.slices[0], d.fore),
+        this.size(d.rise.soft.length, d.rise.soft.girth, 'flaccid', this.slices[0], d.cut, d.fore),
+        this.size(d.rise.hard.length, d.rise.hard.girth, 'erect', this.slices[0], d.cut, d.fore),
       );
       this.layout = this.rise.frame;
       this.applyRise();
@@ -239,15 +262,21 @@ export class PairExhibit implements Exhibit {
       // One view shows the person's own model twice.
       const twin = d.view === 'own';
       this.rigs[0].body.setShape(s.ul, s.ug, d.firmness, d.cut, d.shape.taper, undefined, s.fore);
-      this.rigs[1].body.setShape(twin ? s.ul : s.rl, twin ? s.ug : s.rg, d.firmness, d.cut, twin ? d.shape.taper : 0, undefined, s.fore);
       this.rigs[0].sac.setShape(s.ug);
-      this.rigs[1].sac.setShape(twin ? s.ug : s.rg);
       this.slices[0].setShape(s.ug, d.firmness);
-      this.slices[1].setShape(s.rg, d.firmness);
+      s.refs.forEach((r, i) => {
+        const mine = twin && i === 0;
+        const rig = this.rigs[i + 1];
+        rig.body.setShape(mine ? s.ul : r.l, mine ? s.ug : r.g, d.firmness, mine ? d.cut : d.refs[i].cut, mine ? d.shape.taper : 0, undefined, s.fore);
+        rig.sac.setShape(mine ? s.ug : r.g);
+        this.slices[i + 1].setShape(r.g, d.firmness);
+      });
       this.layout = computeLayout(
         d.view,
-        this.size(s.ul, s.ug, d.firmness, this.slices[0]),
-        this.size(s.rl, s.rg, d.firmness, this.slices[1]),
+        [
+          this.size(s.ul, s.ug, d.firmness, this.slices[0], d.cut),
+          ...s.refs.map((r, i) => this.size(r.l, r.g, d.firmness, this.slices[i + 1], d.refs[i].cut)),
+        ],
         // A soft penis hangs; stretched, it is being held out straight.
         d.firmness === 'flaccid',
         d.angle,
@@ -255,6 +284,8 @@ export class PairExhibit implements Exhibit {
       );
     }
     const layout = this.layout;
+    // Some views show every comparison, some the first only, some none.
+    this.live = this.rigs.slice(0, rising ? 1 : layout.poses.length);
 
     const cut = layout.slices !== null;
     this.paintMounts();
@@ -269,13 +300,19 @@ export class PairExhibit implements Exhibit {
         r.goalTurn.identity();
       }
       const pose = rising ? this.rise!.pose(this.riseT) : layout.poses[i];
+      if (!pose) {
+        // Not part of this view.
+        r.body.mesh.visible = r.sac.mesh.visible = r.canal.group.visible = r.cap.visible = r.mount.visible = r.post.visible = false;
+        r.fresh = true;
+        return;
+      }
       r.goalBase.copy(pose.base);
       basis.makeBasis(pose.under, pose.dir, tmp.crossVectors(pose.under, pose.dir));
       r.goalQuat.setFromRotationMatrix(basis);
       r.front = pose.front ?? null;
       const ghosted = layout.ghost && i === 1;
       // Two of the views show the person's own model alone.
-      const on = !cut && !((rising || layout.inside) && i === 1);
+      const on = !cut && !((rising || layout.inside) && i >= 1);
       r.body.mesh.visible = on;
       // Inside the canal there is no room to show the scrotum hanging: it would sit in the wall.
       r.sac.mesh.visible = on && !layout.inside;
@@ -299,10 +336,17 @@ export class PairExhibit implements Exhibit {
       r.post.visible = on && !ghosted;
       const rad = reach(r.body.girth, d.firmness) * 1.22 + 0.55 + (ghosted ? 0.5 : 0);
       r.mount.scale.set(rad, ghosted ? MOUNT * 0.6 : MOUNT, rad);
+      // One that has just come into view starts in its place: it does not fly in from wherever it was last.
+      if (r.fresh && !this.first) {
+        r.fresh = false;
+        this.settleOne(r);
+      }
+      r.fresh = false;
     });
     this.slices.forEach((sl, i) => {
-      sl.group.visible = cut;
-      if (layout.slices) sl.group.position.copy(layout.slices[i]);
+      const at = layout.slices?.[i];
+      sl.group.visible = !!at;
+      if (at) sl.group.position.copy(at);
     });
     this.rail.visible = layout.rail !== undefined && !cut;
     if (layout.rail !== undefined) this.rail.position.set(0, layout.rail, 0);
@@ -333,16 +377,18 @@ export class PairExhibit implements Exhibit {
 
   /** Jump to the goal with nothing in motion. */
   private settle(): void {
-    for (const r of this.rigs) {
-      r.base.copy(r.goalBase);
-      r.quat.copy(r.goalQuat);
-      r.group.position.copy(r.goalAt);
-      r.group.quaternion.copy(r.goalTurn);
-      r.stand = this.layout?.stand ?? 0;
-      this.place(r);
-      r.body.chain.snap();
-      r.sac.rest();
-    }
+    for (const r of this.live) this.settleOne(r);
+  }
+
+  private settleOne(r: Rig): void {
+    r.base.copy(r.goalBase);
+    r.quat.copy(r.goalQuat);
+    r.group.position.copy(r.goalAt);
+    r.group.quaternion.copy(r.goalTurn);
+    r.stand = this.layout?.stand ?? 0;
+    this.place(r);
+    r.body.chain.snap();
+    r.sac.rest();
   }
 
   private place(r: Rig): void {
@@ -414,15 +460,17 @@ export class PairExhibit implements Exhibit {
       const s = this.shown;
       const k = still ? 1 : 1 - Math.exp(-dt * 14);
       const glide = (cur: number, to: number) => (Math.abs(to - cur) < 0.004 ? to : cur + (to - cur) * k);
-      const next = {
-        ul: glide(s.ul, d.user.length),
-        ug: glide(s.ug, d.user.girth),
-        rl: glide(s.rl, d.ref.length),
-        rg: glide(s.rg, d.ref.girth),
-        fore: glide(s.fore, this.foreGoal()),
-      };
-      if (next.ul !== s.ul || next.ug !== s.ug || next.rl !== s.rl || next.rg !== s.rg || next.fore !== s.fore) {
-        Object.assign(s, next);
+      const next = { ul: glide(s.ul, d.user.length), ug: glide(s.ug, d.user.girth), fore: glide(s.fore, this.foreGoal()) };
+      let moved = next.ul !== s.ul || next.ug !== s.ug || next.fore !== s.fore;
+      Object.assign(s, next);
+      s.refs.forEach((r, i) => {
+        const l = glide(r.l, d.refs[i].length);
+        const g = glide(r.g, d.refs[i].girth);
+        if (l !== r.l || g !== r.g) moved = true;
+        r.l = l;
+        r.g = g;
+      });
+      if (moved) {
         this.arrange();
         busy = true;
       }
@@ -431,7 +479,7 @@ export class PairExhibit implements Exhibit {
     // Models travel to their places; the chains trail behind and settle.
     const kp = still ? 1 : 1 - Math.exp(-dt * 7);
     const stand = this.layout.stand;
-    for (const r of this.rigs) {
+    for (const r of this.live) {
       if (
         r.base.distanceToSquared(r.goalBase) > 1e-6 ||
         r.quat.angleTo(r.goalQuat) > 1e-3 ||
@@ -457,15 +505,15 @@ export class PairExhibit implements Exhibit {
       if (still && !r.sac.held) r.sac.rest();
     }
 
-    const chains = [this.rigs[0].body.chain, this.rigs[1].body.chain];
+    const chains = this.live.map((r) => r.body.chain);
     this.acc += dt;
     while (this.acc >= SUB_DT) {
       substep(chains, this.layout.collide);
-      if (!still) for (const r of this.rigs) r.sac.step(SUB_DT);
+      if (!still) for (const r of this.live) r.sac.step(SUB_DT);
       this.acc -= SUB_DT;
     }
     if (!this.layout.slices) {
-      for (const r of this.rigs) {
+      for (const r of this.live) {
         if (!r.body.mesh.visible) continue;
         r.body.deform();
         // Its front faces whichever of "along the shaft" and "the underside" is level with the ground,
@@ -475,7 +523,7 @@ export class PairExhibit implements Exhibit {
         r.sac.place(forward);
         if (r.sac.held || r.sac.unrest() > 0.02) busy = true;
       }
-      if (chains[0].unrest() > 0.004 || (this.rigs[1].body.mesh.visible && chains[1].unrest() > 0.004)) busy = true;
+      if (this.live.some((r) => r.body.mesh.visible && r.body.chain.unrest() > 0.004)) busy = true;
     }
     return busy;
   }
@@ -483,8 +531,8 @@ export class PairExhibit implements Exhibit {
   nudge(camera: THREE.Camera, strength: number): void {
     if (!this.layout || this.layout.slices || this.layout.inside) return;
     const right = tmp.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    this.rigs.forEach((r, i) => {
-      const side = (i === 0 ? 1 : -1) * 38 * strength;
+    this.live.forEach((r, i) => {
+      const side = (i % 2 === 0 ? 1 : -1) * 38 * strength;
       r.body.chain.kick(r.body.tip, tmpDir.copy(right).multiplyScalar(side), r.body.length * 0.45);
       r.sac.kick(tmpDir.copy(right).multiplyScalar(-side * 0.6), SUB_DT);
     });
@@ -494,7 +542,7 @@ export class PairExhibit implements Exhibit {
     // In the inside view a model cannot be pulled about: it would come through the wall around it.
     if (!this.layout || this.layout.slices || this.layout.inside) return null;
     // A model that is shown turned as a whole lives in its own space, where a touch would land somewhere else.
-    const rigs = this.rigs.filter((r) => r.body.mesh.visible && !r.turned);
+    const rigs = this.live.filter((r) => r.body.mesh.visible && !r.turned);
     const hits = raycaster.intersectObjects(
       rigs.flatMap((r) => [r.body.mesh, r.sac.mesh]),
       false,

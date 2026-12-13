@@ -11,11 +11,21 @@ only thing stored is your own numbers in that browser's or app's local storage.
 
 - **Two modes**, switched at the top. Penis: length and girth, erect, flaccid or stretched,
   circumcised or not. Breasts: under-bust and bust, or pick a bra size and it fills them in.
+  Measurements are typed, not dragged: there is nothing under a thumb scrolling past to catch.
 - **Your own shape.** Penis: curve up, down or sideways, thicker at the base or the tip, and,
   when uncircumcised, how far the foreskin is drawn back. Breasts: one side larger than the
   other, set closer together or wider apart.
 - **Compare against** a study's average, a **custom size** (with buttons that jump it to the
   study's 5th, 25th, 75th, 95th or 99th percentile), or a set you saved earlier.
+- **Up to six comparisons at once.** Beside the main comparison, five more can be added, each a
+  study's average, a saved set or a size typed in. They stand in a row in their own colours in
+  the views that have room for them (penis: side by side, stacked, cross-section; breasts: side
+  by side, profile, from above); the views that are about a pair show the first. A table sets
+  every one of them against your own numbers. The percentiles and the other cards stay with the
+  main comparison.
+- **Circumcised or not, model by model** (penis). Yours and each thing you compare against are
+  set separately, so an uncircumcised model can stand beside a circumcised one. It changes how a
+  model is drawn and no number.
 - **Measuring, step by step.** A short guide for each mode, with a drawing for every step, that
   takes each number as you go.
 - **Measuring from a photo** (penis). Hold a bank card beside it, take the picture from the side,
@@ -33,6 +43,9 @@ only thing stored is your own numbers in that browser's or app's local storage.
   one reason a man's own can look smaller to him than other people's.
 - **Real size.** Match a bank card to the screen once and the models can be shown at their true
   physical size.
+- **Room to read, and room to look.** On a phone the models shrink to a strip while the cards
+  are scrolled down and come back when they are scrolled up or the strip is touched. A button
+  gives the models the whole screen.
 - **Objects for scale.** A battery, tennis ball, bank card, drinks can, phone or wine bottle can
   stand beside the models.
 - **Differences**, absolute and as a percentage, including volume, and **percentiles** for both
@@ -356,6 +369,10 @@ Figures are in `src/data/bust.ts`.
   turns it into a mesh, with the rows drawn closest where a breast is. Each breast moves on a
   damped spring whose pace depends on its size. The grain of the body's skin is laid by position
   in the shader, so it does not stretch over a breast.
+- Either exhibit holds the person's own model and one for each comparison, making more as they
+  are asked for; a breast model past the second is drawn with fewer points. The seven colours
+  (`--you`, `--ref` to `--ref6` in `styles.css`) are a fixed order checked for colour-blind
+  separation between neighbours, in light and dark.
 - `src/scene/props.ts` builds the objects for scale. Real size and pictures live in `stage.ts`.
 - `src/modes/` has the panel for each mode; `src/ui/kit.ts` the pieces they share, `src/ui/history.ts`
   the chart of saved sets over time, and `src/lib/fit.ts` the fit rules.
