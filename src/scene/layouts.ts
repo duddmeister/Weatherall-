@@ -527,13 +527,16 @@ export function riseLayout(soft: Size, hard: Size): Rise {
     return { base: v(x0, y0), dir: v(Math.cos(a), Math.sin(a)), under: v(Math.sin(a), -Math.cos(a)), front: v(1, 0) };
   };
   const top = y0 + (hard.length + hard.over) * Math.sin(RISE_UP) + hard.reach + 1.6;
+  // Soft, the scrotum hangs behind the root (see pair.ts): the frame takes that in on the left.
+  const left = Math.min(x0 - 2, x0 - 2.3 * Math.max(soft.sacD, hard.sacD) - 0.5);
+  const right = x0 + hard.length + hard.over + 2.4;
   return {
     pose,
     droop: (t) => 0.3 * (1 - ease(t)),
     frame: {
       poses: [pose(0), pose(0)],
       slices: null,
-      box: { cx: 0.4 + hard.over / 2, cy: top / 2, w: hard.length + hard.over + 4, h: top },
+      box: { cx: (left + right) / 2, cy: top / 2, w: right - left, h: top },
       padX: 0,
       azimuth: 0.1,
       polar: 1.47,
