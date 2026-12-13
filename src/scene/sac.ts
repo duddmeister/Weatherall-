@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import type { Firmness } from '../data/studies';
 
-const RINGS = 64;
+const RINGS = 60;
 const RADIAL = 88;
 const COLS = RADIAL + 1;
 const TAU = Math.PI * 2;
@@ -9,68 +10,88 @@ const smooth = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-// What does not change with size, worked out once: for each column its direction and the bands
-// along the front and back, and for every vertex the wrinkle it sits on.
-const SIN = new Float32Array(COLS);
-const COS = new Float32Array(COLS);
-const FRONT = new Float32Array(COLS);
-const BACK = new Float32Array(COLS);
-const SEAM = new Float32Array(COLS);
-const SIN3 = new Float32Array(COLS);
-const COS3 = new Float32Array(COLS);
-for (let i = 0; i < COLS; i++) {
-  const psi = ((i % RADIAL) / RADIAL) * TAU;
-  SIN[i] = Math.sin(psi);
-  COS[i] = Math.cos(psi);
-  FRONT[i] = Math.exp(-((Math.sin(psi / 2) / 0.16) ** 2));
-  BACK[i] = Math.exp(-((Math.cos(psi / 2) / 0.16) ** 2));
-  SEAM[i] = Math.exp(-((Math.sin(psi / 2) / 0.03) ** 2)) + Math.exp(-((Math.cos(psi / 2) / 0.03) ** 2));
-  SIN3[i] = Math.sin(psi * 3);
-  COS3[i] = Math.cos(psi * 3);
+/**
+ * What it is made of, in centimetres. A testis measured by ultrasound averaged 3.9 cm long,
+ * 2.6 cm wide and 1.8 cm deep in 408 men seen for infertility (Sakamoto 2008, Int J Urol
+ * 15:529), who run a little small. Each egg here is one testis with what lies along the back of
+ * it and the skin over it: 2.9 cm wide, 4.3 cm long, 2.7 cm deep. The two sit side by side, so
+ * the whole is about 5.5 cm wide whatever the size of the penis above it: testes do not grow
+ * with girth.
+ */
+const EGG = { rx: 1.45, ry: 2.15, rz: 1.35 };
+/** How far each egg's centre is from the middle: they overlap a little, which leaves a soft cleft and not a gap. */
+const APART = 1.3;
+/** How far in front of the point it hangs from its bulk sits. */
+const FORWARD = 0.55;
+/** One side hangs lower than the other, as they do. */
+const UNEVEN = 0.45;
+/** How softly the parts run into one another: lower is softer. */
+const BLEND = 2.3;
+
+/** How far it hangs, how wide and how deep it is. It is drawn up tight under an erection and hangs loose when soft. */
+export function sacSize(_girth: number, firmness: Firmness = 'erect'): { height: number; halfWidth: number; halfDepth: number } {
+  return { height: hangOf(slackOf(firmness)), halfWidth: APART + EGG.rx, halfDepth: 1.9 };
+}
+
+/** How loose it hangs in each state: 0 drawn up, 1 hanging free. */
+export const slackOf = (firmness: Firmness): number => (firmness === 'erect' ? 0 : firmness === 'stretched' ? 0.55 : 1);
+
+/** How far below the point it hangs from the lower testis's centre is, and from that the lowest point of the whole. */
+const dropOf = (slack: number) => lerp(3.2, 4.4, slack);
+const hangOf = (slack: number) => dropOf(slack) + UNEVEN + EGG.ry + 0.1;
+
+// What does not change with size, worked out once: the direction each point of the surface
+// lies in from its middle, and the fine wrinkles of the skin there.
+const DIRX = new Float32Array(RINGS * COLS);
+const DIRY = new Float32Array(RINGS * COLS);
+const DIRZ = new Float32Array(RINGS * COLS);
+const FOLD = new Float32Array(RINGS * COLS);
+const SEAM = new Float32Array(RINGS * COLS);
+for (let j = 0; j < RINGS; j++) {
+  const v = j / (RINGS - 1);
+  const theta = Math.PI * v;
+  for (let i = 0; i < COLS; i++) {
+    const psi = ((i % RADIAL) / RADIAL) * TAU;
+    const k = j * COLS + i;
+    DIRX[k] = Math.sin(theta) * Math.sin(psi);
+    DIRY[k] = Math.cos(theta);
+    DIRZ[k] = Math.sin(theta) * Math.cos(psi);
+    // Wrinkles that run mostly across it, break up, and cross one another: about -1 to 1.
+    FOLD[k] =
+      0.55 * Math.sin(TAU * 17 * v + 2.4 * Math.sin(3 * psi + 4 * v) + 1.3 * Math.sin(7 * psi + 2.1)) * (0.55 + 0.45 * Math.sin(5 * psi + 9 * v)) +
+      0.3 * Math.sin(TAU * 29 * v + 3.1 * Math.sin(2 * psi + 1.7) + 1.9 * Math.sin(11 * psi + 6 * v)) +
+      0.25 * Math.sin(13 * psi + TAU * 6 * v + 2.2 * Math.sin(TAU * 3 * v));
+    // The line down the middle, front and back.
+    SEAM[k] = Math.exp(-((Math.sin(psi / 2) / 0.035) ** 2)) + Math.exp(-((Math.cos(psi / 2) / 0.035) ** 2));
+  }
 }
 // Scratch, so that reshaping it while a size glides makes nothing new.
 const hsl = { h: 0, s: 0, l: 0 };
 const baseTone = new THREE.Color();
 const lineTone = new THREE.Color();
-let folds: Float32Array | null = null;
-/** Folds that run across it, wandering and breaking up as they go round: about -1.5 to 1.5 at each vertex. */
-function foldTable(): Float32Array {
-  if (folds) return folds;
-  const table = new Float32Array(RINGS * COLS);
-  for (let j = 0; j < RINGS; j++) {
-    const v = j / (RINGS - 1);
-    for (let i = 0; i < COLS; i++) {
-      const psi = ((i % RADIAL) / RADIAL) * TAU;
-      table[j * COLS + i] =
-        Math.sin(TAU * 13 * v + 2.6 * Math.sin(2 * psi + 5 * v) + 1.7 * Math.sin(5 * psi + 2.1 + 3 * v) + 0.9 * Math.sin(9 * psi + 11 * v)) *
-          (0.5 + 0.5 * Math.sin(3 * psi + 7 * v + 0.6)) +
-        0.6 * Math.sin(TAU * 7.3 * v + 2.3 * Math.sin(3 * psi + 1.0) + 1.1 * Math.sin(7 * psi + 4 * v) + 2.2) * (0.5 + 0.5 * Math.sin(4 * psi + 3.3 - 6 * v));
-    }
-  }
-  folds = table;
-  return table;
-}
-
-/** Size of the scrotum for a shaft of a given girth: it grows with it, but slowly. */
-export function sacSize(girth: number): { height: number; halfWidth: number; halfDepth: number } {
-  const s = Math.max(0.8, Math.min(1.9, Math.sqrt(girth / 11.7)));
-  return { height: 5.0 * s, halfWidth: 2.75 * s, halfDepth: 2.0 * s };
-}
+/** The three soft bodies it is blended from: the two testes and the neck that runs up into the shaft. Centre, then radii. */
+const PARTS = new Float64Array(3 * 6);
+/** For one line out from its middle, each part's distance along it as a x² + b x + c. */
+const QA = new Float64Array(3);
+const QB = new Float64Array(3);
+const QC = new Float64Array(3);
 
 /**
- * The scrotum: a soft two-lobed pouch that hangs from the underside of the
- * base and swings like a pendulum. Its skin lies in fine wrinkles, with a seam
- * down the middle, and one side hangs a little lower than the other.
- * The mesh is rigid; the swing only turns it.
+ * The scrotum: two testes side by side in a pouch of skin, which narrows upward into the
+ * underside of the shaft. It is one soft shape, the three parts run together, so there is a
+ * shallow cleft between the testes and no edge where the pouch begins. One side hangs lower;
+ * the skin lies in fine wrinkles with a seam down the middle. It hangs from the underside of
+ * the base and swings like a pendulum: the mesh is rigid and the swing only turns it.
  *
  * Local axes: it hangs down -y from the origin, +z is its front, x is side to side.
  */
 export class Sac {
   readonly geometry = new THREE.BufferGeometry();
   readonly mesh: THREE.Mesh;
-  height = 5.3;
-  halfDepth = 2.2;
+  height = hangOf(0);
+  halfDepth = 1.9;
 
   /** Where it hangs from, and where its weight is, both in world space. */
   readonly anchor = new THREE.Vector3();
@@ -87,6 +108,7 @@ export class Sac {
   private readonly uvs = new Float32Array(RINGS * COLS * 2);
   private readonly tone = new THREE.Color('#d09a76');
   private girth = 0;
+  private slack = -1;
 
   constructor(material: THREE.Material) {
     const g = this.geometry;
@@ -108,9 +130,9 @@ export class Sac {
     this.mesh.castShadow = true;
   }
 
-  /** Length of the pendulum: from the anchor to the middle of the pouch. */
+  /** Length of the pendulum: from the point it hangs from to the middle of its weight. */
   get reach(): number {
-    return this.height * 0.55;
+    return dropOf(Math.max(0, this.slack)) + UNEVEN / 2;
   }
 
   setTone(tone: THREE.ColorRepresentation): void {
@@ -118,70 +140,95 @@ export class Sac {
     if (this.girth) this.build();
   }
 
-  setShape(girth: number): void {
-    if (girth === this.girth) return;
+  /** `girth` is the shaft's, which sets how wide the neck is where it joins it; `slack` is how loose it hangs, 0 to 1. */
+  setShape(girth: number, slack = 0): void {
+    if (girth === this.girth && slack === this.slack) return;
     this.girth = girth;
+    this.slack = slack;
     this.build();
   }
 
   private build(): void {
-    const { height: H, halfWidth: W, halfDepth: D } = sacSize(this.girth);
-    this.height = H;
-    this.halfDepth = D;
+    const slack = Math.max(0, this.slack);
+    this.height = hangOf(slack);
     const P = this.positions;
     const skin = this.tone;
     skin.getHSL(hsl);
     // Scrotal skin is a shade darker and redder than the shaft's.
     const base = baseTone.setHSL((hsl.h - 0.012 + 1) % 1, Math.min(1, hsl.s * 1.04), hsl.l * 0.86);
+    const seamTone = lineTone.setHSL((hsl.h - 0.02 + 1) % 1, Math.min(1, hsl.s * 1.05), hsl.l * 0.68);
 
-    const wrinkles = foldTable();
-    const seamTone = lineTone.setHSL((hsl.h - 0.02 + 1) % 1, Math.min(1, hsl.s * 1.05), hsl.l * 0.66);
+    // The neck is no wider than the shaft it runs into, so its top is hidden inside it.
+    const R = this.girth / TAU;
+    const drop = dropOf(slack);
+    const neckWide = Math.max(0.9, Math.min(1.9, 0.82 * R));
+    const neckLong = lerp(1.6, 2.2, slack);
+    // Hanging loose, the eggs sit a little longer in the skin.
+    const ry = EGG.ry + 0.12 * slack;
+    PARTS.set([APART, -drop - UNEVEN, FORWARD, EGG.rx, ry, EGG.rz], 0);
+    PARTS.set([-APART, -drop, FORWARD, EGG.rx, ry, EGG.rz], 6);
+    // Thin from front to back, so that it stays inside the shaft until the testes push the skin out below it.
+    // It ends just under the point it hangs from. Drawn up, it is thin from front to back and stays
+    // inside the shaft; hanging loose it is seen from the side with nothing to hide it, and is a
+    // fold of skin as thick as the pouch below it, not a stalk.
+    const neckDeep = lerp(Math.max(0.55, Math.min(1.0, 0.36 * R)), 1.25, slack);
+    PARTS.set([0, -0.4 - neckLong, 0.2 * slack, neckWide, neckLong, neckDeep], 12);
+    // Lines are drawn out from a point between the two testes, from which every part of the surface can be seen.
+    const cx = 0;
+    const cy = -drop - UNEVEN / 2 + 0.25;
+    const cz = FORWARD;
 
+    let rho = 2;
     for (let j = 0; j < RINGS; j++) {
       const v = j / (RINGS - 1);
-      // A pear: a narrow, rounded top where it attaches, widening steadily to its fullest
-      // two-thirds of the way down, then rounding to a close.
-      const top = v < 0.1 ? Math.sqrt(Math.max(0, 1 - (1 - v / 0.1) ** 2)) : 1;
-      const widen = 0.4 + 0.6 * smooth(0, 0.64, v);
-      const close = v < 0.62 ? 1 : Math.sqrt(Math.max(0, 1 - ((v - 0.62) / 0.38) ** 2));
-      const profile = top * widen * close;
-      const groove = 0.17 * smooth(0.2, 0.72, v);
-      const belly = 0.3 * D * Math.sin(Math.PI * Math.min(1, v / 0.9));
-      // Each testis shows through as a soft swell, one lower than the other.
-      const low = 0.11 * Math.exp(-(((v - 0.74) / 0.2) ** 2));
-      const high = 0.1 * Math.exp(-(((v - 0.6) / 0.2) ** 2));
-      // The wrinkles: none where it attaches, fewer where the skin is stretched over the bottom.
-      const depth = 0.017 * smooth(0.06, 0.28, v) * (1 - 0.55 * smooth(0.8, 1, v));
-      const sv = Math.sin(v * 9);
-      const cv = Math.cos(v * 9);
+      // Fewer wrinkles where it joins the shaft, and where the skin is stretched over the bottom of each egg.
+      const depth = 0.011 * smooth(0.12, 0.34, v) * (1 - 0.5 * smooth(0.82, 1, v)) * (1 + 0.5 * slack);
       for (let i = 0; i <= RADIAL; i++) {
-        const sin = SIN[i];
-        const front = FRONT[i];
-        const back = BACK[i];
-        const seam = SEAM[i];
-        const fold = wrinkles[j * COLS + i];
-        // The seam down the middle divides it into two lobes, and stands up along its line.
-        const r =
-          profile *
-          (1 - groove * (front + 0.7 * back) + 0.022 * seam * smooth(0.1, 0.3, v)) *
-          (1 + low * Math.max(0, sin) + high * Math.max(0, -sin)) *
-          (1 + depth * fold);
-        const x = W * r * sin;
-        const z = D * r * COS[i] + belly;
-        // One side hangs a little lower than the other, as they do.
-        const y = -H * v - 0.09 * H * (x / W) * smooth(0.3, 1, v);
         const k = j * COLS + i;
-        P[k * 3] = x;
-        P[k * 3 + 1] = y;
-        P[k * 3 + 2] = z;
+        const dx = DIRX[k];
+        const dy = DIRY[k];
+        const dz = DIRZ[k];
+        for (let b = 0; b < 3; b++) {
+          const q = b * 6;
+          const ox = (cx - PARTS[q]) / PARTS[q + 3];
+          const oy = (cy - PARTS[q + 1]) / PARTS[q + 4];
+          const oz = (cz - PARTS[q + 2]) / PARTS[q + 5];
+          const ex = dx / PARTS[q + 3];
+          const ey = dy / PARTS[q + 4];
+          const ez = dz / PARTS[q + 5];
+          QA[b] = ex * ex + ey * ey + ez * ez;
+          QB[b] = 2 * (ox * ex + oy * ey + oz * ez);
+          QC[b] = ox * ox + oy * oy + oz * oz;
+        }
+        // How far out the surface is: where the three, each fading with distance, add up to one.
+        // The answer for the point before is a close first guess, so a few steps find it.
+        let lo = 0;
+        let hi = 12;
+        for (let step = 0; step < 24; step++) {
+          let f = -1;
+          let slope = 0;
+          for (let b = 0; b < 3; b++) {
+            const e = Math.exp(-BLEND * (QA[b] * rho * rho + QB[b] * rho + QC[b] - 1));
+            f += e;
+            slope -= BLEND * (2 * QA[b] * rho + QB[b]) * e;
+          }
+          if (Math.abs(f) < 1e-5) break;
+          if (f > 0) lo = rho;
+          else hi = rho;
+          const next = slope < 0 ? rho - f / slope : NaN;
+          rho = next > lo && next < hi ? next : (lo + hi) / 2;
+        }
+        const out = rho * (1 + depth * FOLD[k]) + 0.03 * SEAM[k] * smooth(0.15, 0.4, v);
+        P[k * 3] = cx + dx * out;
+        P[k * 3 + 1] = cy + dy * out;
+        P[k * 3 + 2] = cz + dz * out;
         this.uvs[k * 2] = (i / RADIAL) * 5;
-        this.uvs[k * 2 + 1] = v * 2;
-        const shade =
-          (1 - 0.08 * front * smooth(0.1, 0.5, v)) *
-          (1 - 0.08 * smooth(0.6, 1, v)) *
-          (1 + 0.035 * (SIN3[i] * cv + COS3[i] * sv)) *
-          (1 + 4.2 * depth * fold);
-        const line = 0.55 * seam * smooth(0.08, 0.25, v);
+        this.uvs[k * 2 + 1] = v * 3;
+        // Darker in the cleft between the two, toward the bottom, and in the troughs of the wrinkles.
+        const x = P[k * 3];
+        const cleft = Math.exp(-((x / 0.55) ** 2)) * smooth(0.35, 0.8, v);
+        const shade = (1 - 0.1 * cleft) * (1 - 0.06 * smooth(0.55, 1, v)) * (1 + 3.2 * depth * FOLD[k]);
+        const line = 0.5 * SEAM[k] * smooth(0.12, 0.3, v);
         this.colors[k * 3] = (base.r + (seamTone.r - base.r) * line) * shade;
         this.colors[k * 3 + 1] = (base.g + (seamTone.g - base.g) * line) * shade;
         this.colors[k * 3 + 2] = (base.b + (seamTone.b - base.b) * line) * shade;
@@ -196,9 +243,9 @@ export class Sac {
       for (let i = 0; i <= RADIAL; i++) {
         const c = i % RADIAL;
         const q = (row + i) * 3;
-        if (j === 0) {
+        if (j === 0 || j === RINGS - 1) {
           N[q] = 0;
-          N[q + 1] = 1;
+          N[q + 1] = j === 0 ? 1 : -1;
           N[q + 2] = 0;
           continue;
         }

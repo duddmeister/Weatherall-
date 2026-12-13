@@ -586,5 +586,6 @@
  "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.": "Hasta seis comparaciones en total. Lado a lado, Apilados y Sección transversal las muestran todas; las demás vistas muestran la primera.",
  "Whether the comparison is shown circumcised": "Si la comparación se muestra circuncidada",
  "Your own numbers": "Tus propias cifras",
- "under-bust / bust, {0}": "bajo busto / busto, {0}"
+ "under-bust / bust, {0}": "bajo busto / busto, {0}",
+ "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "El perímetro es la distancia alrededor. De lado a lado son unos {0} en tu caso y {1} en la comparación; por eso una diferencia de perímetro parece menor que su cifra."
 }
