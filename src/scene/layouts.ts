@@ -116,9 +116,9 @@ export function computeLayout(view: ViewId, sizes: Size[], hanging = false, angl
   const maxEnd = Math.max(a.length + a.over, b.length + b.over);
   const rulerLength = Math.ceil(maxL + 0.4) + 0.01;
 
-  // The scrotum hangs from a point a little way along the underside of the base (see pair.ts).
+  // The scrotum hangs from the underside at the very base, its neck ending just inside the end of the shaft (see pair.ts).
   // Upright, that needs the model lifted by `lift`; lying down, `hang` is how far it reaches below the axis.
-  const lift = Math.max(a.sacH - 0.55 * a.sacD, b.sacH - 0.55 * b.sacD) + 0.5;
+  const lift = Math.max(a.sacH - 0.2 * a.sacD, b.sacH - 0.2 * b.sacD) + 0.5;
   const hang = (m: Size) => 0.52 * m.reach + m.sacH;
 
   if (hanging && (view === 'side' || view === 'overlay')) {
@@ -410,7 +410,7 @@ function rowLayout(m: Size[], hanging: boolean): Layout {
       },
     };
   }
-  const lift = Math.max(...m.map((x) => x.sacH - 0.55 * x.sacD)) + 0.5;
+  const lift = Math.max(...m.map((x) => x.sacH - 0.2 * x.sacD)) + 0.5;
   const y0 = MOUNT + lift;
   const up = v(0, 1);
   const under = v(0, 0, 1);

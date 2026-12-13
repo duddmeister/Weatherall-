@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Firmness } from '../data/studies';
+import { DEFAULT_STUDY, resolveReference, type Firmness } from '../data/studies';
 
 const RINGS = 60;
 const RADIAL = 88;
@@ -13,12 +13,11 @@ const smooth = (a: number, b: number, x: number) => {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
- * What it is made of, in centimetres. A testis measured by ultrasound averaged 3.9 cm long,
- * 2.6 cm wide and 1.8 cm deep in 408 men seen for infertility (Sakamoto 2008, Int J Urol
- * 15:529), who run a little small. Each egg here is one testis with what lies along the back of
- * it and the skin over it: 2.9 cm wide, 4.3 cm long, 2.7 cm deep. The two sit side by side, so
- * the whole is about 5.5 cm wide whatever the size of the penis above it: testes do not grow
- * with girth.
+ * What it is made of, in centimetres, under a penis of average size. A testis measured by
+ * ultrasound averaged 3.9 cm long, 2.6 cm wide and 1.8 cm deep in 408 men seen for infertility
+ * (Sakamoto 2008, Int J Urol 15:529), who run a little small. Each egg here is one testis with
+ * what lies along the back of it and the skin over it: 2.9 cm wide, 4.3 cm long, 2.7 cm deep.
+ * The two sit side by side, so the whole is about 5.5 cm wide.
  */
 const EGG = { rx: 1.45, ry: 2.15, rz: 1.35 };
 /** How far each egg's centre is from the middle: they overlap a little, which leaves a soft cleft and not a gap. */
@@ -30,10 +29,35 @@ const UNEVEN = 0.45;
 /** How softly the parts run into one another: lower is softer. */
 const BLEND = 2.3;
 
-/** How far it hangs, how wide and how deep it is. It is drawn up tight under an erection and hangs loose when soft. */
-export function sacSize(_girth: number, firmness: Firmness = 'erect'): { height: number; halfWidth: number; halfDepth: number } {
-  return { height: hangOf(slackOf(firmness)), halfWidth: APART + EGG.rx, halfDepth: 1.9 };
+/** The average penis in each state, against which a model's own size is set. */
+const usual: Partial<Record<Firmness, { length: number; girth: number }>> = {};
+function usualFor(firmness: Firmness): { length: number; girth: number } {
+  let u = usual[firmness];
+  if (!u) {
+    const ref = resolveReference(DEFAULT_STUDY, firmness);
+    u = usual[firmness] = { length: ref.length.mean, girth: ref.girth.mean };
+  }
+  return u;
 }
+
+/**
+ * How big it is drawn under a penis of a given size: 1 at the average, bigger and smaller in step
+ * with it, mostly by how thick the shaft is and a little by how long. This is so that a model
+ * looks all of a piece. In life the size of the testes is not tied to the size of the penis.
+ */
+export function sacScale(length: number, girth: number, firmness: Firmness): number {
+  const u = usualFor(firmness);
+  return Math.max(0.55, Math.min(2.4, Math.pow(girth / u.girth, 0.7) * Math.pow(length / u.length, 0.3)));
+}
+
+/** How far it hangs, how wide and how deep it is. It is drawn up tight under an erection and hangs loose when soft. */
+export function sacSize(length: number, girth: number, firmness: Firmness): { height: number; halfWidth: number; halfDepth: number } {
+  const k = sacScale(length, girth, firmness);
+  return { height: hangOf(slackOf(firmness)) * k, halfWidth: (APART + EGG.rx) * k, halfDepth: DEEP * k };
+}
+
+/** Half its depth from front to back, at the average size. */
+const DEEP = 1.9;
 
 /** How loose it hangs in each state: 0 drawn up, 1 hanging free. */
 export const slackOf = (firmness: Firmness): number => (firmness === 'erect' ? 0 : firmness === 'stretched' ? 0.55 : 1);
@@ -91,7 +115,9 @@ export class Sac {
   readonly geometry = new THREE.BufferGeometry();
   readonly mesh: THREE.Mesh;
   height = hangOf(0);
-  halfDepth = 1.9;
+  halfDepth = DEEP;
+  /** How far behind the point it hangs from it reaches. */
+  behind = EGG.rz - FORWARD;
 
   /** Where it hangs from, and where its weight is, both in world space. */
   readonly anchor = new THREE.Vector3();
@@ -109,6 +135,7 @@ export class Sac {
   private readonly tone = new THREE.Color('#d09a76');
   private girth = 0;
   private slack = -1;
+  private scale = 1;
 
   constructor(material: THREE.Material) {
     const g = this.geometry;
@@ -132,7 +159,7 @@ export class Sac {
 
   /** Length of the pendulum: from the point it hangs from to the middle of its weight. */
   get reach(): number {
-    return dropOf(Math.max(0, this.slack)) + UNEVEN / 2;
+    return (dropOf(Math.max(0, this.slack)) + UNEVEN / 2) * this.scale;
   }
 
   setTone(tone: THREE.ColorRepresentation): void {
@@ -140,17 +167,24 @@ export class Sac {
     if (this.girth) this.build();
   }
 
-  /** `girth` is the shaft's, which sets how wide the neck is where it joins it; `slack` is how loose it hangs, 0 to 1. */
-  setShape(girth: number, slack = 0): void {
-    if (girth === this.girth && slack === this.slack) return;
+  /**
+   * `girth` is the shaft's, which sets how wide the neck is where it joins it; `slack` is how
+   * loose it hangs, 0 to 1; `scale` is how big it is against the average (see `sacScale`).
+   */
+  setShape(girth: number, slack = 0, scale = 1): void {
+    if (girth === this.girth && slack === this.slack && scale === this.scale) return;
     this.girth = girth;
     this.slack = slack;
+    this.scale = scale;
     this.build();
   }
 
   private build(): void {
     const slack = Math.max(0, this.slack);
-    this.height = hangOf(slack);
+    const scale = this.scale;
+    this.height = hangOf(slack) * scale;
+    this.halfDepth = DEEP * scale;
+    this.behind = (EGG.rz - FORWARD) * scale;
     const P = this.positions;
     const skin = this.tone;
     skin.getHSL(hsl);
@@ -158,8 +192,9 @@ export class Sac {
     const base = baseTone.setHSL((hsl.h - 0.012 + 1) % 1, Math.min(1, hsl.s * 1.04), hsl.l * 0.86);
     const seamTone = lineTone.setHSL((hsl.h - 0.02 + 1) % 1, Math.min(1, hsl.s * 1.05), hsl.l * 0.68);
 
-    // The neck is no wider than the shaft it runs into, so its top is hidden inside it.
-    const R = this.girth / TAU;
+    // It is worked out at the average size and then made bigger or smaller as a whole. The neck is
+    // no wider than the shaft it runs into, so its top is hidden inside it.
+    const R = this.girth / TAU / scale;
     const drop = dropOf(slack);
     const neckWide = Math.max(0.9, Math.min(1.9, 0.82 * R));
     const neckLong = lerp(1.6, 2.2, slack);
@@ -219,13 +254,13 @@ export class Sac {
           rho = next > lo && next < hi ? next : (lo + hi) / 2;
         }
         const out = rho * (1 + depth * FOLD[k]) + 0.03 * SEAM[k] * smooth(0.15, 0.4, v);
-        P[k * 3] = cx + dx * out;
-        P[k * 3 + 1] = cy + dy * out;
-        P[k * 3 + 2] = cz + dz * out;
+        P[k * 3] = (cx + dx * out) * scale;
+        P[k * 3 + 1] = (cy + dy * out) * scale;
+        P[k * 3 + 2] = (cz + dz * out) * scale;
         this.uvs[k * 2] = (i / RADIAL) * 5;
         this.uvs[k * 2 + 1] = v * 3;
         // Darker in the cleft between the two, toward the bottom, and in the troughs of the wrinkles.
-        const x = P[k * 3];
+        const x = P[k * 3] / scale;
         const cleft = Math.exp(-((x / 0.55) ** 2)) * smooth(0.35, 0.8, v);
         const shade = (1 - 0.1 * cleft) * (1 - 0.06 * smooth(0.55, 1, v)) * (1 + 3.2 * depth * FOLD[k]);
         const line = 0.5 * SEAM[k] * smooth(0.12, 0.3, v);
