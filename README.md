@@ -233,6 +233,15 @@ Things worth knowing about the numbers:
   Americas (the results are used), and its South-East Asia figures match Promodu 2007 to the decimal.
 - **Girth is the distance round the shaft** (a tape measure), never the width across. Where the
   app shows a width, in the inside view and when measuring from a photo, it is girth ÷ π.
+  So an inch more girth is under a third of an inch more width: 4 in round is 1.27 in across
+  and 5 in round is 1.59 in. The models are exact in this: the mesh is 10.160 cm round at
+  mid-shaft for a 4 in girth and 12.700 cm for 5 in, and at real size the two are drawn 3.3 cm
+  and 4.1 cm wide. The difference card says the two widths in words.
+- **The scrotum is the same size whatever the girth**, since testes do not grow with it: two
+  testes side by side in a pouch about 5.5 cm wide, drawn up under an erection and hanging about
+  a centimetre lower when soft. Each is sized from ultrasound of 408 men seen for infertility
+  (Sakamoto 2008: 3.9 cm long, 2.6 cm wide, 1.8 cm deep on average, a group that runs a little
+  small) with an allowance for what lies round it; the allowance is the model's own.
 - **Girth is not measured stretched**, so the flaccid girth is used for that state.
 - **Length is to the tip of the head, not the foreskin.** An uncircumcised model's foreskin
   covers the head and ends in a gathered tip that reaches a little past it, longer when soft
@@ -361,7 +370,8 @@ Figures are in `src/data/bust.ts`.
   veins, creases in slack skin, and the foreskin when uncircumcised. Length along the axis to the
   tip of the head and the circumference at mid-shaft are exact; the girth is measured round the
   finished mesh. `chain.ts` is its physics, a chain of points
-  solved with position-based dynamics. `sac.ts` is the scrotum, which hangs and swings as a pendulum.
+  solved with position-based dynamics. `sac.ts` is the scrotum: two testes and a neck run together
+  into one soft shape, which hangs and swings as a pendulum.
 - `src/scene/bust.ts` is the breast exhibit. `torso-shape.ts` holds the geometry and the solver that
   fits the shape to the two tape measurements, including how far each breast hangs under its own
   weight; it measures the finished surface itself, by cutting it level for the tape and summing

@@ -291,6 +291,7 @@ export class PenisMode implements Mode {
       <section class="card" aria-labelledby="p-diff">
         <h2 id="p-diff">The difference</h2>
         <div class="cmp" data-cmp></div>
+        <p class="fine" data-across></p>
         <p class="fine">Volume treats each as a cylinder: length × girth² ÷ 4π.</p>
         <div data-all hidden></div>
       </section>
@@ -707,6 +708,9 @@ export class PenisMode implements Mode {
       { name: t('Girth'), mine: me.girth, theirs: target.girth, show: (v) => len(v, u), delta: signedLen(me.girth - target.girth, u), pct: signedPct(percentDiff(me.girth, target.girth)) },
       { name: t('Volume'), mine: myVol, theirs: refVol, show: (v) => vol(v, u), delta: signedVol(myVol - refVol, u), pct: signedPct(percentDiff(myVol, refVol)) },
     ]);
+
+    // Girth goes round, so a difference in it shows as a third as much from side to side.
+    this.q('[data-across]').textContent = t`Girth is the distance round. From side to side that is about ${len(me.girth / Math.PI, u)} for you and ${len(target.girth / Math.PI, u)} for the comparison, which is why a difference in girth looks smaller than its number.`;
 
     const borrowed = (b: boolean) => (b ? t`${sourceName(ref.study)} gives no spread, so Veale 2015's is used.` : undefined);
     renderPercentiles(

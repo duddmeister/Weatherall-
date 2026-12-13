@@ -586,5 +586,6 @@
  "Up to six comparisons in all. Side by side, Stacked and Cross-section show every one; the other views show the first.": "Bis zu sechs Vergleiche insgesamt. Nebeneinander, Übereinander und Querschnitt zeigen alle; die anderen Ansichten zeigen den ersten.",
  "Whether the comparison is shown circumcised": "Ob der Vergleich beschnitten gezeigt wird",
  "Your own numbers": "Deine eigenen Zahlen",
- "under-bust / bust, {0}": "Unterbrust / Brust, {0}"
+ "under-bust / bust, {0}": "Unterbrust / Brust, {0}",
+ "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "Der Umfang ist die Strecke rundherum. Von Seite zu Seite sind das etwa {0} bei dir und {1} beim Vergleich; deshalb wirkt ein Unterschied im Umfang kleiner als seine Zahl."
 }
