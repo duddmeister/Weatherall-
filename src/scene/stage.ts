@@ -131,6 +131,7 @@ export class Stage {
   private trueScale: number | null = null;
   /** Room kept clear under the models: more when the hint under them runs to a second line. */
   private padBottom = PAD.bottom;
+  private compact = false;
   /** How far the real-size view has been dragged, in cm across and up the screen. */
   private readonly pan = new THREE.Vector2();
   private seenRevision = -1;
@@ -296,6 +297,16 @@ export class Stage {
     this.wake();
   }
 
+  /**
+   * Shown small, with nothing over the models: they may then fill the canvas edge to edge.
+   */
+  setCompact(on: boolean): void {
+    if (on === this.compact) return;
+    this.compact = on;
+    this.frameCamera();
+    this.wake();
+  }
+
   /** Tell the stage how tall the hint under the models is, in pixels, so that they stay clear of it. */
   setHintHeight(px: number): void {
     const next = PAD.bottom + Math.max(0, Math.round(px) - 18);
@@ -428,9 +439,10 @@ export class Stage {
     const f = this.framed();
     if (!f) return;
     // On a phone the buttons run along the top with the legend under them, which takes a little more room.
-    const padTop = PAD.top + (this.width < 620 ? 10 : 0) + (f.padTop ?? 0);
-    const usableH = Math.max(80, this.height - padTop - this.padBottom);
-    const usableW = Math.max(80, this.width - (PAD.side + f.padX) * 2);
+    const padTop = this.compact ? 8 : PAD.top + (this.width < 620 ? 10 : 0) + (f.padTop ?? 0);
+    const padBottom = this.compact ? 8 : this.padBottom;
+    const usableH = Math.max(this.compact ? 40 : 80, this.height - padTop - padBottom);
+    const usableW = Math.max(80, this.width - (this.compact ? 8 : PAD.side + f.padX) * 2);
     const spanH = f.box.h * (this.height / usableH);
     const spanW = (f.box.w * (this.width / usableW)) / (this.width / this.height);
     if (this.trueScale) {
@@ -446,7 +458,7 @@ export class Stage {
         tall && f.focus ? f.focus[1] : f.box.cy,
         f.cz ?? 0,
       );
-      this.lift = (this.padBottom - padTop) / 2;
+      this.lift = (padBottom - padTop) / 2;
       return;
     } else {
       this.goal.az = f.azimuth;
@@ -454,7 +466,7 @@ export class Stage {
       this.goal.span = Math.max(spanH, spanW) * 1.03;
     }
     this.goal.target.set(f.box.cx, f.box.cy, f.cz ?? 0);
-    this.lift = (this.padBottom - padTop) / 2;
+    this.lift = (padBottom - padTop) / 2;
   }
 
   private theme(): void {

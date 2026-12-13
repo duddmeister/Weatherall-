@@ -97,7 +97,10 @@ select {
 #app {
   height: 100%;
   display: grid;
-  grid-template: 'bar' auto 'stage' minmax(260px, 47%) 'panel' minmax(0, 1fr) / minmax(0, 1fr);
+  /* The page gives the stage's height in pixels once it has measured the screen, so that the stage can shrink and grow smoothly. */
+  --stage-row: var(--stage-full, minmax(260px, 47%));
+  grid-template: 'bar' auto 'stage' var(--stage-row) 'panel' minmax(0, 1fr) / minmax(0, 1fr);
+  transition: grid-template-rows 0.2s ease;
 }
 
 .top {
@@ -401,29 +404,24 @@ h2 {
   }
 }
 
-/* Measurement fields: a big readout over a slide-rule scale. */
+/* Measurement fields: a name and a number to type, nothing to drag. */
 
 .fields {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .field {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.field-head {
-  display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.field-head label {
+.field > label {
   font-weight: 600;
+  min-width: 0;
 }
 
 .soft {
@@ -433,20 +431,37 @@ h2 {
 }
 
 .readout {
+  flex: none;
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 6px;
+  padding: 7px 12px 6px 10px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: text;
+}
+
+.field[data-tone='you'] .readout {
+  border-left: 4px solid var(--you);
+}
+
+.field[data-tone='ref'] .readout {
+  border-left: 4px solid var(--ref);
+}
+
+.readout:focus-within {
+  border-color: var(--ink);
 }
 
 .readout input {
   width: 4.2ch;
   padding: 0;
   border: 0;
-  border-bottom: 1px dashed var(--line-2);
   border-radius: 0;
   background: none;
   text-align: right;
-  font: 650 34px/1.05 var(--font-display);
+  font: 650 30px/1.05 var(--font-display);
   font-stretch: 75%;
   -moz-appearance: textfield;
   appearance: textfield;
@@ -465,7 +480,6 @@ h2 {
 
 .readout input:focus-visible {
   outline: none;
-  border-bottom: 2px solid var(--ink);
 }
 
 .unit {
@@ -474,126 +488,12 @@ h2 {
   min-width: 2ch;
 }
 
-.tape {
-  position: relative;
-  height: 44px;
-  border-top: 1.5px solid var(--ink);
-}
-
-.tape-ticks {
-  position: absolute;
-  inset: 0 0 auto;
-  width: 100%;
-  height: 30px;
-  overflow: visible;
-}
-
-.tape-ticks line {
-  stroke: var(--ink-2);
-  stroke-width: 1;
-}
-
-.tape-ticks text {
-  fill: var(--ink-2);
-  font: 500 10px var(--font-mono);
-}
-
-.tape-ticks .notch {
-  fill: var(--ref);
-}
-
-.tape input[type='range'] {
-  -webkit-appearance: none;
-  appearance: none;
-  position: absolute;
-  inset: -3px 0 0;
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  background: none;
-  cursor: ew-resize;
-  touch-action: pan-y;
-}
-
-.tape input[type='range']::-webkit-slider-runnable-track {
-  height: 44px;
-  background: none;
-}
-
-.tape input[type='range']::-moz-range-track {
-  height: 44px;
-  background: none;
-}
-
-.tape input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 26px;
-  height: 40px;
-  border-radius: 7px;
-  border: 1.5px solid var(--you);
-  background:
-    linear-gradient(90deg, transparent 11px, var(--you) 11px 13px, transparent 13px),
-    color-mix(in srgb, var(--you) 14%, transparent);
-  box-shadow: 0 2px 5px rgb(0 0 0 / 0.14);
-}
-
-.tape input[type='range']::-moz-range-thumb {
-  width: 23px;
-  height: 37px;
-  border-radius: 7px;
-  border: 1.5px solid var(--you);
-  background:
-    linear-gradient(90deg, transparent 10px, var(--you) 10px 13px, transparent 13px),
-    color-mix(in srgb, var(--you) 14%, transparent);
-  box-shadow: 0 2px 5px rgb(0 0 0 / 0.14);
-}
-
-.tape[data-tone='ref'] input[type='range']::-webkit-slider-thumb {
-  border-color: var(--ref);
-  background:
-    linear-gradient(90deg, transparent 11px, var(--ref) 11px 13px, transparent 13px),
-    color-mix(in srgb, var(--ref) 14%, transparent);
-}
-
-.tape[data-tone='ref'] input[type='range']::-moz-range-thumb {
-  border-color: var(--ref);
-  background:
-    linear-gradient(90deg, transparent 10px, var(--ref) 10px 13px, transparent 13px),
-    color-mix(in srgb, var(--ref) 14%, transparent);
-}
-
-.tape input[type='range']:focus-visible {
-  outline: none;
-}
-
-.tape input[type='range']:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-.tape input[type='range']:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-.tape-key,
 .fine,
 .note {
   margin: 0;
   font-size: 12.5px;
   color: var(--ink-2);
   max-width: 62ch;
-}
-
-.tape-key .notch {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  margin-right: 4px;
-  border: 5px solid transparent;
-  border-top: 8px solid var(--ref);
-  border-bottom: 0;
-  vertical-align: middle;
 }
 
 .more summary {
@@ -702,7 +602,6 @@ h2 {
 #app.is-private .fit,
 #app.is-private .saved-sum,
 #app.is-private .scrub output,
-#app.is-private .tape-ticks,
 #app.is-private .slide-head output,
 #app.is-private .bra select,
 .labels.is-private .mark {
@@ -986,6 +885,83 @@ a.btn {
 
 #app.is-true .panel {
   display: none;
+}
+
+/* Full screen: nothing but the models. */
+
+#app.is-full {
+  grid-template: 'stage' minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+#app.is-full .top,
+#app.is-full .panel {
+  display: none;
+}
+
+#app.is-full .stage {
+  border: 0;
+}
+
+.stage-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  flex: none;
+}
+
+.stage-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/*
+ * Out of the way: on a phone the stage shrinks to a strip while the cards are being scrolled
+ * down, and comes back when they are scrolled up or the strip is touched.
+ */
+
+.stage-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.stage-open i {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 38px;
+  height: 4px;
+  margin-left: -19px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+
+#app.is-min {
+  --stage-row: 108px;
+}
+
+#app.is-min .stage-btns,
+#app.is-min .legend,
+#app.is-min .hint,
+#app.is-min .views,
+#app.is-min .scrub,
+#app.is-min .labels {
+  display: none;
+}
+
+#app.is-min #scene {
+  pointer-events: none;
 }
 
 .mark-note {
@@ -1384,6 +1360,16 @@ label.btn {
   margin: 0;
   accent-color: var(--you);
   touch-action: pan-y;
+  /* Only the handle takes a touch: a swipe, or a tap that lands on the track, changes nothing. */
+  pointer-events: none;
+}
+
+.slide input[type='range']::-webkit-slider-thumb {
+  pointer-events: auto;
+}
+
+.slide input[type='range']::-moz-range-thumb {
+  pointer-events: auto;
 }
 
 .slide-ends {
@@ -1962,6 +1948,10 @@ select {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #app {
+    transition: none;
+  }
+
   .fill,
   .hint {
     transition: none;

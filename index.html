@@ -36,6 +36,9 @@
         <div id="labels" class="labels" aria-hidden="true"></div>
         <div class="legend" id="legend"></div>
         <div class="stage-btns">
+          <button type="button" class="stage-btn stage-icon" id="full-toggle" aria-pressed="false" aria-label="Full screen" title="Full screen">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg>
+          </button>
           <button type="button" class="stage-btn" id="true-toggle" aria-pressed="false">Real size</button>
           <button type="button" class="stage-btn" id="hide-toggle" aria-pressed="false">Hide numbers</button>
           <button type="button" class="stage-btn" id="picture">Save picture</button>
@@ -47,6 +50,7 @@
           <output id="scrub-out" for="scrub-range"></output>
         </div>
         <div class="views" role="group" aria-label="Comparison view" id="views"></div>
+        <button type="button" class="stage-open" id="stage-open" aria-label="Bring the comparison back to full size" hidden><i></i></button>
         <p class="fallback" id="fallback" hidden>
           This browser could not start 3D graphics, so the models are not shown. The numbers below still work.
         </p>

@@ -30,7 +30,7 @@ import {
   SavedCard,
   Slide,
   studyMeta,
-  TapeField,
+  SizeField,
 } from '../ui/kit';
 import { ART } from '../ui/art';
 import { renderWidths } from '../ui/chart';
@@ -63,7 +63,7 @@ export class PenisMode implements Mode {
   readonly exhibit: PairExhibit | null;
 
   private root!: HTMLElement;
-  private fields!: { length: TapeField; girth: TapeField; refLength: TapeField; refGirth: TapeField };
+  private fields!: { length: SizeField; girth: SizeField; refLength: SizeField; refGirth: SizeField };
   private slides!: { curve: Slide; side: Slide; taper: Slide; angle: Slide; depth: Slide; fore: Slide };
   private saved!: SavedCard;
 
@@ -200,7 +200,6 @@ export class PenisMode implements Mode {
           <button type="button" data-v="stretched">Stretched</button>
         </div>
         <div class="fields" data-fields></div>
-        <p class="tape-key"><i class="notch"></i> marks what you are comparing against</p>
         <div class="seg" role="group" aria-label="Circumcision" data-cut>
           <button type="button" data-v="cut">Circumcised</button>
           <button type="button" data-v="uncut">Uncircumcised</button>
@@ -357,10 +356,10 @@ export class PenisMode implements Mode {
         s.penis.customLabel = null;
       });
     this.fields = {
-      length: new TapeField({ id: 'p-len', label: 'Length', tone: 'you', onInput: setMine('length') }),
-      girth: new TapeField({ id: 'p-girth', label: 'Girth', soft: 'around the middle', tone: 'you', onInput: setMine('girth') }),
-      refLength: new TapeField({ id: 'p-ref-len', label: 'Length', tone: 'ref', onInput: setCustom('length') }),
-      refGirth: new TapeField({ id: 'p-ref-girth', label: 'Girth', tone: 'ref', onInput: setCustom('girth') }),
+      length: new SizeField({ id: 'p-len', label: 'Length', tone: 'you', onInput: setMine('length') }),
+      girth: new SizeField({ id: 'p-girth', label: 'Girth', soft: 'around the middle', tone: 'you', onInput: setMine('girth') }),
+      refLength: new SizeField({ id: 'p-ref-len', label: 'Length', tone: 'ref', onInput: setCustom('length') }),
+      refGirth: new SizeField({ id: 'p-ref-girth', label: 'Girth', tone: 'ref', onInput: setCustom('girth') }),
     };
     this.q('[data-fields]').append(this.fields.length.el, this.fields.girth.el);
 
@@ -490,8 +489,8 @@ export class PenisMode implements Mode {
     this.q('[data-custom]').hidden = !custom;
     this.q('[data-custom-note]').hidden = !custom;
 
-    this.fields.length.update({ value: me.length, limits: limits.length, unit: u, notch: target.length });
-    this.fields.girth.update({ value: me.girth, limits: limits.girth, unit: u, notch: target.girth });
+    this.fields.length.update({ value: me.length, limits: limits.length, unit: u });
+    this.fields.girth.update({ value: me.girth, limits: limits.girth, unit: u });
     this.fields.refLength.update({ value: s.custom[s.firmness].length, limits: limits.length, unit: u });
     this.fields.refGirth.update({ value: s.custom[s.firmness].girth, limits: limits.girth, unit: u });
     this.slides.curve.update(s.shape.curve);

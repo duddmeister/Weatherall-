@@ -238,6 +238,71 @@ el.reset.addEventListener('click', () => {
   app.update((s) => Object.assign(s, keep, { mode }));
 });
 
+// ── The comparison view: out of the way while reading, or the whole screen ──
+
+const frame = $('app');
+const opener = $<HTMLButtonElement>('stage-open');
+const fullToggle = $<HTMLButtonElement>('full-toggle');
+/** The layout with the models above the cards, where the models take room the cards could use. */
+const stacked = matchMedia('(max-width: 899px)');
+let small = false;
+let full = false;
+
+/** The stage's usual height in pixels: a fixed figure can be eased to and from the strip, a share of the screen cannot. */
+const sizeStage = () => frame.style.setProperty('--stage-full', `${Math.round(Math.max(260, frame.clientHeight * 0.47))}px`);
+sizeStage();
+addEventListener('resize', sizeStage);
+
+/** For a moment after the stage changes size the cards move under the finger by themselves: that is not scrolling. */
+let hush = 0;
+let run = 0;
+let lastTop = 0;
+
+function setSmall(on: boolean): void {
+  if (on === small) return;
+  small = on;
+  frame.classList.toggle('is-min', on);
+  opener.hidden = !on;
+  hush = performance.now() + 320;
+  run = 0;
+  stage?.setCompact(on);
+  stage?.setGuides(app.state.guides && !on);
+}
+
+function setFull(on: boolean): void {
+  if (on === full) return;
+  full = on;
+  if (on) setSmall(false);
+  frame.classList.toggle('is-full', on);
+  fullToggle.setAttribute('aria-pressed', String(on));
+  const label = on ? t('Leave full screen') : t('Full screen');
+  fullToggle.setAttribute('aria-label', label);
+  fullToggle.title = label;
+}
+
+el.scroller.addEventListener(
+  'scroll',
+  () => {
+    const top = el.scroller.scrollTop;
+    const moved = top - lastTop;
+    lastTop = top;
+    if (!stacked.matches || full || app.state.trueSize) return;
+    if (performance.now() < hush) return;
+    if (top < 12) return setSmall(false);
+    // A steady run one way, not a wobble of the thumb.
+    run = moved > 0 === run > 0 ? run + moved : moved;
+    if (run > 40) setSmall(true);
+    else if (run < -40) setSmall(false);
+  },
+  { passive: true },
+);
+stacked.addEventListener('change', () => setSmall(false));
+opener.addEventListener('click', () => setSmall(false));
+fullToggle.addEventListener('click', () => setFull(!full));
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && full) setFull(false);
+});
+
 function render(): void {
   const s = app.state;
   const mode = modes[s.mode];
@@ -264,6 +329,8 @@ function render(): void {
   el.guides.checked = s.guides;
   el.prop.value = s.prop ?? '';
   const real = s.trueSize && s.pxPerCm !== null;
+  // Real size has the whole screen to itself already.
+  if (real) setSmall(false);
   $('app').classList.toggle('is-true', real);
   $('app').classList.toggle('is-private', s.hideNumbers);
   $('labels').classList.toggle('is-private', s.hideNumbers);
@@ -292,7 +359,7 @@ function render(): void {
   // A mode shows this control only for the view that needs it.
   $('scrub').hidden = true;
   mode.render();
-  stage?.setGuides(s.guides);
+  stage?.setGuides(s.guides && !small);
   stage?.setProp(s.prop, s.unit);
   stage?.setTrueScale(real ? s.pxPerCm : null);
 }

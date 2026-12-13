@@ -1,6 +1,6 @@
 import { lang, t } from '../i18n';
 import { ordinal, percentile, percentileLabel, Z90, zScore } from '../lib/stats';
-import { CM_PER_IN, decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
+import { decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
 import { renderDistribution } from './chart';
 import { renderHistory, type Track } from './history';
 
@@ -21,47 +21,41 @@ export function mark(group: HTMLElement, value: string): void {
 
 const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
 
-export interface TapeValue {
+export interface SizeValue {
   value: number;
   limits: [number, number];
   unit: Unit;
-  /** Where to put the small marker for the reference average, if anywhere. */
-  notch?: number | null;
 }
 
 /**
- * A measurement: a big number you can type over, above a slide-rule scale you
- * can drag. Everything is held in centimetres; the unit only changes what is shown.
+ * A measurement: a number to type, with its unit beside it. There is nothing to drag, so a
+ * thumb scrolling past cannot change it. Everything is held in centimetres; the unit only
+ * changes what is shown.
  */
-export class TapeField {
+export class SizeField {
   readonly el = document.createElement('div');
   private readonly number: HTMLInputElement;
-  private readonly range: HTMLInputElement;
-  private readonly ticks: SVGSVGElement;
   private readonly unitEl: HTMLElement;
-  private last: TapeValue | null = null;
+  private last: SizeValue | null = null;
 
   constructor(o: { id: string; label: string; soft?: string; tone: 'you' | 'ref'; wide?: boolean; onInput: (cm: number) => void }) {
     this.el.className = 'field';
+    this.el.dataset.tone = o.tone;
     this.el.innerHTML = `
-      <div class="field-head">
-        <label for="${o.id}-num">${o.label}${o.soft ? ` <span class="soft">${o.soft}</span>` : ''}</label>
-        <div class="readout${o.wide ? ' wide' : ''}">
-          <input id="${o.id}-num" type="number" inputmode="decimal" autocomplete="off" />
-          <span class="unit"></span>
-        </div>
-      </div>
-      <div class="tape" data-tone="${o.tone}">
-        <svg class="tape-ticks" aria-hidden="true"></svg>
-        <input id="${o.id}-range" type="range" aria-label="${o.label}" />
+      <label for="${o.id}-num">${o.label}${o.soft ? ` <span class="soft">${o.soft}</span>` : ''}</label>
+      <div class="readout${o.wide ? ' wide' : ''}">
+        <input id="${o.id}-num" type="number" inputmode="decimal" autocomplete="off" enterkeyhint="done" />
+        <span class="unit"></span>
       </div>`;
-    this.number = this.el.querySelector<HTMLInputElement>('input[type=number]')!;
-    this.range = this.el.querySelector<HTMLInputElement>('input[type=range]')!;
-    this.ticks = this.el.querySelector<SVGSVGElement>('svg')!;
+    this.number = this.el.querySelector<HTMLInputElement>('input')!;
     this.unitEl = this.el.querySelector<HTMLElement>('.unit')!;
 
-    // The slider counts in millimetres, so one step is 0.1 cm whichever unit is shown.
-    this.range.addEventListener('input', () => o.onInput(Number(this.range.value) / 10));
+    // A touch anywhere on the box starts typing over what is there.
+    this.el.querySelector('.readout')!.addEventListener('click', () => this.number.focus());
+    this.number.addEventListener('focus', () => this.number.select());
+    this.number.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.number.blur();
+    });
     this.number.addEventListener('input', () => {
       const l = this.last;
       const v = Number(this.number.value);
@@ -76,72 +70,24 @@ export class TapeField {
       if (this.number.value.trim() !== '' && Number.isFinite(v)) o.onInput(clamp(toCm(v, l.unit), l.limits));
       this.number.value = raw(this.last!.value, l.unit);
     });
-    new ResizeObserver(() => this.draw()).observe(this.ticks);
   }
 
-  update(v: TapeValue): void {
+  update(v: SizeValue): void {
     this.last = v;
     const [lo, hi] = v.limits;
-    this.range.min = String(Math.round(lo * 10));
-    this.range.max = String(Math.round(hi * 10));
-    this.range.step = '1';
-    this.range.value = String(Math.round(v.value * 10));
-    this.range.setAttribute('aria-valuetext', len(v.value, v.unit));
     this.number.min = fromCm(lo, v.unit).toFixed(decimals(v.unit));
     this.number.max = fromCm(hi, v.unit).toFixed(decimals(v.unit));
     this.number.step = v.unit === 'cm' ? '0.1' : '0.05';
     // Leave the box alone while someone is typing in it.
     if (document.activeElement !== this.number) this.number.value = raw(v.value, v.unit);
     this.unitEl.textContent = v.unit;
-    this.draw();
-  }
-
-  /** Tick marks in the unit shown, as fine as the width allows, with a notch at the reference. */
-  private draw(): void {
-    const l = this.last;
-    const w = this.ticks.clientWidth;
-    if (!l || !w) return;
-    const [lo, hi] = l.limits;
-    const inset = 13;
-    const x = (cm: number) => inset + ((cm - lo) / (hi - lo)) * (w - inset * 2);
-    const perUnit = ((w - inset * 2) / (hi - lo)) * (l.unit === 'cm' ? 1 : CM_PER_IN);
-    const scales: [number, number][] =
-      l.unit === 'cm'
-        ? [
-            [1, 5],
-            [2, 10],
-            [5, 10],
-            [10, 50],
-          ]
-        : [
-            [0.5, 1],
-            [1, 5],
-            [2, 10],
-          ];
-    const [step, major] = scales.find(([s]) => s * perUnit >= 4.5) ?? scales[scales.length - 1];
-    const labelEvery = major * perUnit >= 26 ? major : major * 2;
-    const toCmValue = (v: number) => (l.unit === 'cm' ? v : v * CM_PER_IN);
-    let out = '';
-    const first = Math.ceil(fromCm(lo, l.unit) / step - 1e-9);
-    for (let i = first; toCmValue(i * step) <= hi + 1e-9; i++) {
-      const v = i * step;
-      const big = Math.abs(v / major - Math.round(v / major)) < 1e-9;
-      const tx = x(toCmValue(v)).toFixed(1);
-      out += `<line x1="${tx}" x2="${tx}" y1="0" y2="${big ? 12 : 6}"/>`;
-      if (Math.abs(v / labelEvery - Math.round(v / labelEvery)) < 1e-9) {
-        out += `<text x="${tx}" y="25" text-anchor="middle">${Math.round(v * 10) / 10}</text>`;
-      }
-    }
-    if (l.notch != null) {
-      const rx = x(clamp(l.notch, l.limits));
-      out += `<path class="notch" d="M${(rx - 5).toFixed(1)},0h10l-5,8z"/>`;
-    }
-    this.ticks.setAttribute('viewBox', `0 0 ${w} 30`);
-    this.ticks.innerHTML = out;
   }
 }
 
-/** A plain slider with a name, its current value in words, and a label at each end. */
+/**
+ * A slider for something that is not a number to type: a name, its current value in words, and a
+ * label at each end. Only its handle takes a touch, so a swipe across it scrolls the page.
+ */
 export class Slide {
   readonly el = document.createElement('div');
   private readonly range: HTMLInputElement;

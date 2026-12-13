@@ -29,7 +29,7 @@ import {
   SavedCard,
   Slide,
   studyMeta,
-  TapeField,
+  SizeField,
 } from '../ui/kit';
 import { ART } from '../ui/art';
 import { openGuide, type GuideStep } from '../ui/guide';
@@ -58,7 +58,7 @@ export class BustMode implements Mode {
   readonly exhibit: BustExhibit | null;
 
   private root!: HTMLElement;
-  private fields!: { under: TapeField; bust: TapeField; refUnder: TapeField; refBust: TapeField; left: TapeField; right: TapeField };
+  private fields!: { under: SizeField; bust: SizeField; refUnder: SizeField; refBust: SizeField; left: SizeField; right: SizeField };
   private slides!: { skew: Slide; spread: Slide; sag: Slide; whatIf: Slide };
   /** The last "what if" worked out, kept so that dragging another control does not redo it. */
   private ifKey = '';
@@ -118,7 +118,6 @@ export class BustMode implements Mode {
           <span class="tag" data-example>Example values</span>
         </div>
         <div class="fields" data-fields></div>
-        <p class="tape-key"><i class="notch"></i> marks what you are comparing against</p>
         ${sizePicker('mine')}
         <p class="fine" data-nearest></p>
         <details class="more">
@@ -287,12 +286,12 @@ export class BustMode implements Mode {
         s.bust.customLabel = null;
       });
     this.fields = {
-      under: new TapeField({ id: 'b-under', label: 'Under-bust', soft: 'around the ribcage', tone: 'you', wide: true, onInput: setMine('under') }),
-      bust: new TapeField({ id: 'b-bust', label: 'Bust', soft: 'around the fullest part', tone: 'you', wide: true, onInput: setMine('bust') }),
-      refUnder: new TapeField({ id: 'b-ref-under', label: 'Under-bust', tone: 'ref', wide: true, onInput: setCustom('under') }),
-      refBust: new TapeField({ id: 'b-ref-bust', label: 'Bust', tone: 'ref', wide: true, onInput: setCustom('bust') }),
-      left: new TapeField({ id: 'b-left', label: 'Left side', tone: 'you', wide: true, onInput: setSide('left') }),
-      right: new TapeField({ id: 'b-right', label: 'Right side', tone: 'you', wide: true, onInput: setSide('right') }),
+      under: new SizeField({ id: 'b-under', label: 'Under-bust', soft: 'around the ribcage', tone: 'you', wide: true, onInput: setMine('under') }),
+      bust: new SizeField({ id: 'b-bust', label: 'Bust', soft: 'around the fullest part', tone: 'you', wide: true, onInput: setMine('bust') }),
+      refUnder: new SizeField({ id: 'b-ref-under', label: 'Under-bust', tone: 'ref', wide: true, onInput: setCustom('under') }),
+      refBust: new SizeField({ id: 'b-ref-bust', label: 'Bust', tone: 'ref', wide: true, onInput: setCustom('bust') }),
+      left: new SizeField({ id: 'b-left', label: 'Left side', tone: 'you', wide: true, onInput: setSide('left') }),
+      right: new SizeField({ id: 'b-right', label: 'Right side', tone: 'you', wide: true, onInput: setSide('right') }),
     };
     this.q('[data-side-fields]').append(this.fields.left.el, this.fields.right.el);
     const sidesOn = this.q<HTMLInputElement>('[data-sides-on]');
@@ -429,8 +428,8 @@ export class BustMode implements Mode {
     this.q('[data-custom]').hidden = !custom;
     this.q('[data-custom-note]').hidden = !custom;
 
-    this.fields.under.update({ value: me.under, limits: BUST_LIMITS.under, unit: u, notch: target.under });
-    this.fields.bust.update({ value: me.bust, limits: BUST_LIMITS.bust, unit: u, notch: target.bust });
+    this.fields.under.update({ value: me.under, limits: BUST_LIMITS.under, unit: u });
+    this.fields.bust.update({ value: me.bust, limits: BUST_LIMITS.bust, unit: u });
     this.fields.refUnder.update({ value: s.custom.under, limits: BUST_LIMITS.under, unit: u });
     this.fields.refBust.update({ value: s.custom.bust, limits: BUST_LIMITS.bust, unit: u });
     this.slides.skew.update(Math.round(s.form.skew * 100));
