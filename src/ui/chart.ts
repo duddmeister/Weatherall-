@@ -1,5 +1,5 @@
 import { comma, t } from '../i18n';
-import { normalPdf, percentile, percentileLabel } from '../lib/stats';
+import { lineup, normalPdf, percentile, percentileLabel, smallerThan } from '../lib/stats';
 import { fromCm, len, num, toCm, type Unit } from '../lib/units';
 
 export interface Distribution {
@@ -110,6 +110,78 @@ export function renderDistribution(host: HTMLElement, d: Distribution): void {
   };
   const hide = () => {
     hover.setAttribute('hidden', '');
+    tip.hidden = true;
+  };
+  svg.addEventListener('pointermove', show);
+  svg.addEventListener('pointerdown', show);
+  svg.addEventListener('pointerleave', hide);
+  svg.addEventListener('pointercancel', hide);
+}
+
+/** The line-up: a hundred and one places three pixels apart, each a bar two wide. */
+const PITCH = 3;
+const BAR = 2;
+const L_W = 101 * PITCH - (PITCH - BAR);
+const L_TOP = 24;
+const L_PLOT = 76;
+const L_Y0 = L_TOP + L_PLOT;
+const L_H = L_Y0 + 17;
+
+/**
+ * A hundred people in a row from smallest to largest, each a bar as tall as their size, with
+ * the person standing among them where they belong. The hundred are drawn from the study's
+ * average and spread: the middle of each hundredth of the curve.
+ */
+export function renderLineup(host: HTMLElement, d: Distribution): void {
+  const row = lineup(d.mean, d.sd);
+  const before = smallerThan(row, d.value);
+  // Everyone in the order they stand, the person among them.
+  const all = [...row.slice(0, before), d.value, ...row.slice(before)];
+  const tallest = Math.max(...all);
+  const top = (v: number) => L_Y0 - Math.max(1, (v / tallest) * L_PLOT);
+  const bars = all
+    // Those who are smaller are tinted, as the share below the person is on the curve above.
+    .map((v, i) => (i === before ? '' : `<rect class="l-bar${i < before ? ' l-less' : ''}" x="${i * PITCH}" y="${top(v).toFixed(1)}" width="${BAR}" height="${(L_Y0 - top(v)).toFixed(1)}"/>`))
+    .join('');
+  const x = before * PITCH;
+  const y = top(d.value);
+  const anchor = before > 50 ? 'end' : 'start';
+
+  host.innerHTML = `
+    <svg viewBox="0 0 ${L_W} ${L_H}" width="${L_W}" height="${L_H}" role="img"
+      aria-label="${t`${d.name}: a line-up of 100 people, smallest to largest. ${before} are smaller than you and ${100 - before} larger.`}">
+      ${bars}
+      <rect class="l-you" x="${x}" y="${y.toFixed(1)}" width="${BAR}" height="${(L_Y0 - y).toFixed(1)}"/>
+      <circle class="c-dot" cx="${x + BAR / 2}" cy="${y.toFixed(1)}" r="4.5"/>
+      <text class="c-label c-you" x="${anchor === 'start' ? x - 3 : x + BAR + 3}" y="${(y - 10).toFixed(1)}" text-anchor="${anchor}">${t('you')}</text>
+      <line class="c-axis" x1="0" x2="${L_W}" y1="${L_Y0 + 0.5}" y2="${L_Y0 + 0.5}"/>
+      <text class="c-num" x="0" y="${L_Y0 + 13}" text-anchor="start">${t('smallest')}</text>
+      <text class="c-num" x="${L_W}" y="${L_Y0 + 13}" text-anchor="end">${t('largest')}</text>
+      <rect class="l-probe" y="${L_TOP}" width="${BAR}" height="${L_PLOT}" hidden/>
+      <rect class="c-hit" x="0" y="0" width="${L_W}" height="${L_H}"/>
+    </svg>
+    <div class="c-tip" hidden></div>`;
+
+  const svg = host.querySelector('svg')!;
+  const probe = host.querySelector<SVGRectElement>('.l-probe')!;
+  const tip = host.querySelector<HTMLElement>('.c-tip')!;
+  const show = (e: PointerEvent) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.min(100, Math.max(0, Math.floor((((e.clientX - r.left) / r.width) * L_W) / PITCH)));
+    const v = all[i];
+    probe.setAttribute('x', String(i * PITCH));
+    probe.setAttribute('y', top(v).toFixed(1));
+    probe.setAttribute('height', (L_Y0 - top(v)).toFixed(1));
+    probe.removeAttribute('hidden');
+    tip.hidden = false;
+    // The hundred keep their own numbers; the person is not one of them.
+    tip.textContent = i === before ? t`you · ${len(v, d.unit)}` : t`number ${i < before ? i + 1 : i} of 100 · ${len(v, d.unit)}`;
+    const left = ((i * PITCH + BAR / 2) / L_W) * r.width;
+    tip.style.left = `${left}px`;
+    tip.dataset.side = left > r.width / 2 ? 'left' : 'right';
+  };
+  const hide = () => {
+    probe.setAttribute('hidden', '');
     tip.hidden = true;
   };
   svg.addEventListener('pointermove', show);

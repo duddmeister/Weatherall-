@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  cylinderVolume,
-  logNormalPercentile,
-  normalCdf,
-  normalPdf,
-  ordinal,
-  percentDiff,
-  percentile,
-  percentileLabel,
-} from './stats';
+import { cylinderVolume, lineup, logNormalPercentile, normalCdf, normalPdf, normalQuantile, ordinal, percentDiff, percentile, percentileLabel, smallerThan } from './stats';
 import { len, signedLen, signedPct, toCm, vol } from './units';
 import { resolveReference, STUDIES, supports } from '../data/studies';
 
@@ -132,5 +123,47 @@ describe('reference data', () => {
     const herbenick = STUDIES.find((s) => s.id === 'herbenick2014')!;
     expect(supports(herbenick, 'flaccid')).toBe(false);
     expect(resolveReference('herbenick2014', 'flaccid').study.id).toBe('veale2015');
+  });
+});
+
+describe('a line-up of a hundred', () => {
+  it('finds the z for a share of the curve, the inverse of the curve itself', () => {
+    expect(normalQuantile(0.5)).toBeCloseTo(0, 12);
+    expect(normalQuantile(0.975)).toBeCloseTo(1.959963984540054, 10);
+    expect(normalQuantile(0.05)).toBeCloseTo(-1.6448536269514722, 10);
+    for (const p of [0.001, 0.005, 0.02, 0.2, 0.37, 0.63, 0.9, 0.995, 0.9999]) {
+      expect(normalCdf(normalQuantile(p))).toBeCloseTo(p, 12);
+    }
+    expect(normalQuantile(0)).toBe(-Infinity);
+    expect(normalQuantile(1)).toBe(Infinity);
+  });
+
+  it('stands a hundred in order, evenly through the curve and balanced about the average', () => {
+    const row = lineup(13.12, 1.66);
+    expect(row).toHaveLength(100);
+    for (let i = 1; i < 100; i++) expect(row[i]).toBeGreaterThan(row[i - 1]);
+    // The two in the middle straddle the average, and the row is the same from either end.
+    expect((row[49] + row[50]) / 2).toBeCloseTo(13.12, 9);
+    for (let i = 0; i < 50; i++) expect(row[i] + row[99 - i]).toBeCloseTo(2 * 13.12, 9);
+    // Each stands in the middle of their hundredth.
+    expect(percentile(row[0], 13.12, 1.66)).toBeCloseTo(0.5, 9);
+    expect(percentile(row[62], 13.12, 1.66)).toBeCloseTo(62.5, 9);
+  });
+
+  it('puts a value where the percentile says it belongs', () => {
+    const row = lineup(13.12, 1.66);
+    // Exactly average: fifty are smaller.
+    expect(smallerThan(row, 13.12)).toBe(50);
+    for (const value of [9, 11.3, 12.7, 13.5, 14, 15.9, 18]) {
+      const p = percentile(value, 13.12, 1.66);
+      expect(smallerThan(row, value)).toBe(Math.round(p));
+    }
+    // Beyond either end it stands at that end.
+    expect(smallerThan(row, 2)).toBe(0);
+    expect(smallerThan(row, 30)).toBe(100);
+  });
+
+  it('never gives anyone a size below nothing', () => {
+    expect(Math.min(...lineup(1, 2))).toBe(0);
   });
 });

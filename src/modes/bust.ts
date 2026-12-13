@@ -11,9 +11,11 @@ import {
 } from '../data/bust';
 import { METHOD_LABEL } from '../data/studies';
 import { fitAdvice, sisterSizes } from '../lib/fit';
+import { closest } from '../lib/like';
 import { logNormalPercentile, percentDiff, percentile, percentileLabel } from '../lib/stats';
 import { len, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { BUST_SHOWS_ALL, BUST_VIEWS, BustExhibit, type BustView } from '../scene/bust';
+import { PROPS } from '../scene/props';
 import { breastVolume, bustForVolume, sideTapes, sideVolumes, skewForSides, solveShape, type BustSize } from '../scene/torso-shape';
 import { BUST_LIMITS, clamp, MOST_EXTRAS, type AppState, type BustExtra, type Compare } from '../state';
 import {
@@ -28,6 +30,8 @@ import {
   newId,
   pick,
   presetRow,
+  gapWords,
+  renderLike,
   renderPercentiles,
   SavedCard,
   Slide,
@@ -280,6 +284,16 @@ export class BustMode implements Mode {
           that, a reduction also lifts, and surgeons choose by the width of the chest and the tissue there, not
           by volume alone. An implant's size in cc is the same number in mL.
         </p>
+      </section>
+
+      <section class="card" aria-labelledby="b-like">
+        <span class="tab-name" hidden>Objects</span>
+        <h2 id="b-like">Closest everyday objects</h2>
+        <div class="likes" data-like></div>
+        <p class="fine">
+          For one breast, from the model's estimate of its volume. A can or a bottle is counted by what it holds,
+          a ball by its own size. Sizes are the standard ones where there is a standard, and typical ones otherwise.
+        </p>
       </section>`;
 
     this.saved = new SavedCard({
@@ -531,6 +545,12 @@ export class BustMode implements Mode {
       cup.addEventListener('change', apply);
     }
 
+    // The button under an everyday object stands it beside the models, or takes it away again.
+    this.q('[data-like]').addEventListener('click', (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-show]')?.dataset.show;
+      if (id) this.app.update((s) => (s.prop = s.prop === id ? null : id));
+    });
+
     // The cards are written in English: put them into the language in use, before anything is drawn into them.
     translateDom(panel);
     // These are already in it: each swatch names itself by its place in the row.
@@ -617,6 +637,20 @@ export class BustMode implements Mode {
     const myShape = solveShape(me, s.form);
     const myVol = breastVolume(myShape);
     const refVol = breastVolume(solveShape(target));
+    // The everyday object that holds about as much as one breast.
+    renderLike(
+      this.q('[data-like]'),
+      [
+        {
+          title: t('Closest in volume'),
+          match: closest(PROPS, (x) => x.volume, myVol),
+          size: (x) => vol(x.volume!, u),
+          gap: (x) => gapWords(vol(Math.abs(x.volume! - myVol), u), x.volume! - myVol, u === 'cm' ? 0.5 : 0.8),
+          estimate: true,
+        },
+      ],
+      this.app.state.prop,
+    );
     const sides = this.q('[data-sides]');
     sides.hidden = s.form.skew === 0;
     if (s.form.skew !== 0) {

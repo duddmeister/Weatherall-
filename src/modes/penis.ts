@@ -11,11 +11,13 @@ import {
 } from '../data/studies';
 import { CANAL, CANAL_SOURCES } from '../data/vagina';
 import { condomFit, depthShare, growth, GROWER_GAIN_CM, insideFit, widthFit } from '../lib/fit';
+import { closest, TUBE_INSIDE, tubeFit } from '../lib/like';
 import { pointing, sight } from '../lib/sight';
 import { cylinderVolume, percentDiff, percentile, percentileLabel } from '../lib/stats';
 import { fixed, len, num, signedLen, signedPct, signedVol, vol } from '../lib/units';
 import { SHOWS_ALL, VIEWS, type ViewId } from '../scene/layouts';
 import { PairExhibit } from '../scene/pair';
+import { PROPS } from '../scene/props';
 import { clamp, DEPTH_LIMITS, LIMITS, MOST_EXTRAS, type Compare, type Measurement, type PenisExtra } from '../state';
 import {
   differenceRows,
@@ -29,6 +31,8 @@ import {
   newId,
   pick,
   presetRow,
+  gapWords,
+  renderLike,
   renderPercentiles,
   SavedCard,
   Slide,
@@ -381,6 +385,18 @@ export class PenisMode implements Mode {
         <h2 id="p-fit">Condom fit</h2>
         <div class="fit"><span class="fit-main" data-fit-label></span><span class="fit-sub" data-fit-range></span></div>
         <p class="fine" data-fit-note></p>
+      </section>
+
+      <section class="card" aria-labelledby="p-like">
+        <span class="tab-name" hidden>Objects</span>
+        <h2 id="p-like">Closest everyday objects</h2>
+        <div class="likes" data-like></div>
+        <div class="like">
+          <span class="like-title">The toilet roll test</span>
+          <p class="like-main"><b data-tube-says></b></p>
+          <p class="fine" data-tube-note></p>
+        </div>
+        <p class="fine">Sizes are the standard ones where there is a standard (batteries, balls, bank cards, banknotes, discs) and typical ones otherwise.</p>
       </section>`;
 
     this.saved = new SavedCard({
@@ -610,6 +626,12 @@ export class PenisMode implements Mode {
     const select = this.q<HTMLSelectElement>('[data-study]');
     select.addEventListener('change', () => this.app.update((s) => (s.penis.study = select.value)));
 
+    // The button under an everyday object stands it beside the models, or takes it away again.
+    this.q('[data-like]').addEventListener('click', (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-show]')?.dataset.show;
+      if (id) this.app.update((s) => (s.prop = s.prop === id ? null : id));
+    });
+
     // The cards are written in English: put them into the language in use, before anything is drawn into them.
     translateDom(panel);
     // These are already in it: each swatch names itself by its place in the row.
@@ -784,6 +806,36 @@ export class PenisMode implements Mode {
       t`From your erect girth of ${len(s.sizes.erect.girth, u)}. Nominal width is printed on the pack: it is the condom's width laid flat.` +
       ' ' +
       t('A condom should be slightly smaller round than you are, so this is a rule of thumb and brands differ. Length is rarely the issue; standard condoms are about 18 cm long and unroll only as far as needed.');
+
+    // The everyday objects nearest to the numbers on screen, and whether it would go into a toilet roll's tube.
+    const same = u === 'cm' ? 0.05 : 0.0127;
+    const gap = (theirs: number, yours: number) => gapWords(len(Math.abs(theirs - yours), u), theirs - yours, same);
+    renderLike(
+      this.q('[data-like]'),
+      [
+        {
+          title: t('Closest in length'),
+          match: closest(PROPS, (x) => (x.rough ? undefined : x.height), me.length),
+          size: (x) => t`${len(x.height, u)} long`,
+          gap: (x) => gap(x.height, me.length),
+        },
+        {
+          title: t('Closest in girth'),
+          match: closest(PROPS, (x) => x.around, me.girth),
+          size: (x) => t`${len(x.around!, u)} around`,
+          gap: (x) => gap(x.around!, me.girth),
+        },
+      ],
+      this.app.state.prop,
+    );
+    const tube = tubeFit(me.girth);
+    this.q('[data-tube-says]').textContent =
+      tube === 'fits' ? t('It would go into one.') : tube === 'close' ? t('A close call: it would go into the wider ones only.') : t('It would not go into one.');
+    const [narrow, wide] = TUBE_INSIDE;
+    this.q('[data-tube-note]').textContent =
+      t`The cardboard tube of a toilet roll is usually ${num(narrow, u)} to ${len(wide, u)} across on the inside, which is ${num(narrow * Math.PI, u)} to ${len(wide * Math.PI, u)} around. Yours is ${len(me.girth, u)} around.` +
+      ' ' +
+      t('Tubes have no standard size, so this is a party trick and not a measurement.');
 
     const mine = this.app.state.saved.filter((e) => e.mode === 'penis' && e.penis);
     const over = historyOf(mine);

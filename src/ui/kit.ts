@@ -1,9 +1,11 @@
 import { lang, t } from '../i18n';
-import { ordinal, percentile, percentileLabel, Z90, zScore } from '../lib/stats';
+import { lineup, ordinal, percentile, percentileLabel, smallerThan, Z90, zScore } from '../lib/stats';
 import { decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
-import { renderDistribution } from './chart';
+import { renderDistribution, renderLineup } from './chart';
 import { renderHistory, type Track } from './history';
 import { TONES } from '../state';
+import type { Match } from '../lib/like';
+import type { Prop } from '../scene/props';
 
 /** Call `onPick` with the data-v of whichever button in the group is pressed. */
 export function pick(group: HTMLElement, onPick: (value: string) => void): void {
@@ -41,6 +43,54 @@ export class TonePicker {
   update(tone: string): void {
     mark(this.group, tone);
   }
+}
+
+/** One way an everyday object can be like a measurement: as long, as thick, or holding as much. */
+export interface LikeRow {
+  /** "Closest in length". */
+  title: string;
+  match: Match<Prop> | null;
+  /** The object's own size by this measure, for reading: "13.3 cm long". */
+  size: (thing: Prop) => string;
+  /** How far that is from the person's own: negative when the object is the smaller. Already in the unit being shown. */
+  gap: (thing: Prop) => string;
+  /** The person's figure is itself an estimate. */
+  estimate?: boolean;
+}
+
+/**
+ * The everyday object nearest to each measurement, its neighbours on either side, and a button
+ * that stands it beside the models. `shown` is the object standing there now, if one is.
+ */
+export function renderLike(host: HTMLElement, rows: LikeRow[], shown: string | null): void {
+  const sure = (thing: Prop) => (thing.fixed ? '' : ` ${t('Its size is a typical one: makes differ.')}`);
+  host.innerHTML = rows
+    .map((row) => {
+      const m = row.match;
+      if (!m) return '';
+      const near = m.nearest;
+      const on = shown === near.id;
+      const sides = [
+        m.below && t`Next down: ${m.below.label}, ${row.size(m.below)}.`,
+        m.above && t`Next up: ${m.above.label}, ${row.size(m.above)}.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return `
+      <div class="like">
+        <span class="like-title">${row.title}${row.estimate ? ` <b class="tag">${t('estimate')}</b>` : ''}</span>
+        <p class="like-main"><b>${near.label}</b><span>${row.size(near)}, ${row.gap(near)}</span></p>
+        <p class="fine">${sides}${sure(near)}</p>
+        <button type="button" class="btn btn-quiet" data-show="${near.id}" aria-pressed="${on}">${on ? t('Take it away') : t('Stand it beside the models')}</button>
+      </div>`;
+    })
+    .join('');
+}
+
+/** "0.7 cm less than yours", from the two already-formatted halves of it. */
+export function gapWords(amount: string, difference: number, nothing: number): string {
+  if (Math.abs(difference) < nothing) return t('the same as yours');
+  return difference < 0 ? t`${amount} less than yours` : t`${amount} more than yours`;
 }
 
 export interface SizeValue {
@@ -414,6 +464,14 @@ export function renderPercentiles(host: HTMLElement, blocks: PercentileBlock[], 
       const lo = b.mean - Z90 * b.sd;
       const hi = b.mean + Z90 * b.sd;
       const where = share(p, whole);
+      // The same thing as a row of a hundred people, for those who would sooner see it.
+      const before = smallerThan(lineup(b.mean, b.sd), b.value);
+      const row =
+        before === 0
+          ? t('In a line-up of 100, none would be smaller than you.')
+          : before === 100
+            ? t('In a line-up of 100, none would be larger than you.')
+            : t`In a line-up of 100, ${before} would be smaller than you and ${100 - before} larger.`;
       return `
       <div class="pct">
         <div class="pct-head">
@@ -424,18 +482,18 @@ export function renderPercentiles(host: HTMLElement, blocks: PercentileBlock[], 
         <p class="pct-line">${b.line(where)} ${sds}</p>
         <div class="chart" data-chart="${i}"></div>
         <p class="fine">${t`Bell curve modelled from the study's average and spread. Nine in ten fall between ${num(lo, unit)} and ${len(hi, unit)}.`}${b.note ? ` ${b.note}` : ''}</p>
+        <h3 class="pct-sub">${t('Line-up of 100')}</h3>
+        <p class="pct-line">${row}</p>
+        <div class="chart lineup" data-lineup="${i}"></div>
+        <p class="fine">${t('The hundred are drawn from the same average and spread, not measured one by one. Each bar is one person, as tall as their size, starting from nothing.')}</p>
       </div>`;
     })
     .join('');
-  blocks.forEach((b, i) =>
-    renderDistribution(host.querySelector<HTMLElement>(`[data-chart="${i}"]`)!, {
-      name: b.name,
-      mean: b.mean,
-      sd: b.sd,
-      value: b.value,
-      unit,
-    }),
-  );
+  blocks.forEach((b, i) => {
+    const d = { name: b.name, mean: b.mean, sd: b.sd, value: b.value, unit };
+    renderDistribution(host.querySelector<HTMLElement>(`[data-chart="${i}"]`)!, d);
+    renderLineup(host.querySelector<HTMLElement>(`[data-lineup="${i}"]`)!, d);
+  });
 }
 
 /** The card describing a study: who was measured and how, its two averages, and its caveats. */

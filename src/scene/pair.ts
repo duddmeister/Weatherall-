@@ -104,6 +104,8 @@ export class PairExhibit implements Exhibit {
   private readonly shown = { ul: 0, ug: 0, fore: 0, refs: [] as { l: number; g: number }[] };
   private first = true;
   private acc = 0;
+  /** Whether the phone is pushing the models just now. */
+  private leaning = false;
 
   constructor(private readonly kit: Kit) {
     // Shaft, then head: the head is smoother and catches more light.
@@ -554,11 +556,33 @@ export class PairExhibit implements Exhibit {
         const back = profile ? 0.05 : lerp(0.05, 9, Math.min(1, r.stand / 0.5));
         const erect = this.rise ? this.riseT : d.firmness === 'erect' ? 1 : 0;
         r.sac.pose(forward, r.base, dir, under, back, !profile, erect);
-        if (r.sac.held || r.sac.unrest() > 0.02) busy = true;
+        // Pushed by the phone, it rests off to one side: then only its speed says whether it has settled.
+        if (r.sac.held || (this.leaning ? r.sac.moving() : r.sac.unrest()) > 0.02) busy = true;
       }
-      if (this.live.some((r) => r.body.mesh.visible && r.body.chain.unrest() > 0.004)) busy = true;
+      if (this.live.some((r) => r.body.mesh.visible && (this.leaning ? r.body.chain.moving() : r.body.chain.unrest()) > 0.004)) busy = true;
     }
     return busy;
+  }
+
+  /**
+   * A push on every model, in cm/s² in the scene's own directions: the phone being tilted or
+   * shaken. A soft penis and a scrotum take it freely; an erect one only gives a little.
+   */
+  sway(push: THREE.Vector3): void {
+    // Cut faces do not swing, and nor does a model that is inside the canal.
+    const fixed = !this.layout || !!this.layout.slices || !!this.layout.inside;
+    this.leaning = !fixed && push.lengthSq() > 0;
+    for (const r of this.rigs) {
+      if (!this.leaning) {
+        r.body.chain.push.set(0, 0, 0);
+        r.sac.push.set(0, 0, 0);
+        continue;
+      }
+      // A model that is shown turned as a whole lives in its own space: give it the push as it would feel it there.
+      const felt = tmp2.copy(push).applyQuaternion(tmpQuat.copy(r.group.quaternion).invert());
+      r.body.chain.push.copy(felt).multiplyScalar(0.4);
+      r.sac.push.copy(felt).multiplyScalar(0.4);
+    }
   }
 
   nudge(camera: THREE.Camera, strength: number): void {
@@ -648,6 +672,7 @@ const SIDEWAYS = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 
 const basis = new THREE.Matrix4();
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
+const tmpQuat = new THREE.Quaternion();
 const tmpDir = new THREE.Vector3();
 const tmpUnder = new THREE.Vector3();
 const bend = new THREE.Vector3();

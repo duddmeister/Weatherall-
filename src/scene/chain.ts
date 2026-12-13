@@ -35,6 +35,8 @@ export class Chain {
   floorY = -Infinity;
   grabIndex = -1;
   readonly grabTarget = new Vector3();
+  /** A push from outside on every point, in cm/s²: the phone it is shown on being tilted or shaken. */
+  readonly push = new Vector3();
   private started = false;
 
   constructor(public tuning: ChainTuning) {}
@@ -79,6 +81,7 @@ export class Chain {
     const beta0 = (2 * Math.PI * t.frequency * SUB_DT) ** 2;
     const keep = Math.pow(t.retention, SUB_DT);
     const fall = t.gravity * G * SUB_DT * SUB_DT;
+    const lean = [this.push.x * SUB_DT * SUB_DT, this.push.y * SUB_DT * SUB_DT, this.push.z * SUB_DT * SUB_DT];
     for (let i = 2; i < n; i++) {
       // The base end is held harder than the tip, so the tip trails and whips.
       const along = (i - 2) / (n - 3);
@@ -88,7 +91,7 @@ export class Chain {
         const p = pos[k];
         const v = (p - prev[k]) * keep;
         prev[k] = p;
-        pos[k] = p + v + (rest[k] - p) * beta;
+        pos[k] = p + v + (rest[k] - p) * beta + lean[a];
       }
       pos[i * 3 + 1] -= fall;
     }
@@ -218,6 +221,16 @@ export class Chain {
     for (let k = 6; k < this.n * 3; k++) {
       m = Math.max(m, Math.abs(this.pos[k] - this.rest[k]), Math.abs(this.pos[k] - this.prev[k]) * 20);
     }
+    return m;
+  }
+
+  /**
+   * How far any point moved last step, on the scale unrest() uses. Under a steady push the rod
+   * comes to rest away from its rest line, so only this says whether it has settled.
+   */
+  moving(): number {
+    let m = 0;
+    for (let k = 6; k < this.n * 3; k++) m = Math.max(m, Math.abs(this.pos[k] - this.prev[k]) * 20);
     return m;
   }
 

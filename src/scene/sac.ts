@@ -149,6 +149,8 @@ export class Sac {
   /** Where it hangs from, and where its weight is, both in world space. */
   readonly anchor = new THREE.Vector3();
   readonly bob = new THREE.Vector3();
+  /** A push from outside, in cm/s²: the phone it is shown on being tilted or shaken. */
+  readonly push = new THREE.Vector3();
   private readonly prev = new THREE.Vector3();
   private started = false;
   /** While a finger holds it, the weight follows this point. */
@@ -542,9 +544,9 @@ export class Sac {
       const vy = (b.y - this.prev.y) * keep;
       const vz = (b.z - this.prev.z) * keep;
       this.prev.copy(b);
-      b.x += vx;
-      b.y += vy - 0.4 * 981 * dt * dt;
-      b.z += vz;
+      b.x += vx + this.push.x * dt * dt;
+      b.y += vy - 0.4 * 981 * dt * dt + this.push.y * dt * dt;
+      b.z += vz + this.push.z * dt * dt;
     }
     // Stay on the string, and no higher than about fifty degrees from straight down.
     tmp.copy(b).sub(this.anchor);
@@ -562,6 +564,11 @@ export class Sac {
   /** Push it, in cm/s. */
   kick(velocity: THREE.Vector3, dt: number): void {
     this.prev.addScaledVector(velocity, -dt);
+  }
+
+  /** How fast it is moving, on the scale unrest() uses: under a steady push it hangs to one side, and that is rest. */
+  moving(): number {
+    return this.bob.distanceTo(this.prev) * 20;
   }
 
   /** How far it is from hanging still, in cm. */

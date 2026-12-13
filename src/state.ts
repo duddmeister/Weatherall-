@@ -136,6 +136,8 @@ export interface AppState {
   trueSize: boolean;
   /** Blur every figure on screen, for when someone is nearby. */
   hideNumbers: boolean;
+  /** Whether the models lean and shake with the phone, and a tap on one gives a buzz. */
+  motion: boolean;
   /** Light, dark, or whichever the phone is set to. */
   theme: 'auto' | 'light' | 'dark';
   /** In the app: keep it out of screenshots and blank in the list of recent apps. */
@@ -183,6 +185,7 @@ export function defaults(): AppState {
     pxPerCm: null,
     trueSize: false,
     hideNumbers: false,
+    motion: true,
     theme: 'auto',
     secure: true,
     plain: false,
@@ -324,6 +327,7 @@ export function parseState(raw: unknown): AppState {
   if (PROPS.some((x) => x.id === o.prop)) s.prop = o.prop!;
   if (num(o.pxPerCm) && o.pxPerCm > 15 && o.pxPerCm < 200) s.pxPerCm = o.pxPerCm;
   s.hideNumbers = o.hideNumbers === true;
+  s.motion = o.motion !== false;
   if (o.theme === 'light' || o.theme === 'dark') s.theme = o.theme;
   s.secure = o.secure !== false;
   s.plain = o.plain === true;

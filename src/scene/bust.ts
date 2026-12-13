@@ -101,6 +101,8 @@ export class BustExhibit implements Exhibit {
   private readonly shown: BustSize[] = [];
   private first = true;
   private acc = 0;
+  /** A push from the phone being tilted or shaken, in cm/s² in the scene's own directions. */
+  private readonly lean = new THREE.Vector3();
 
   constructor(private readonly kit: Kit) {
     this.skin = kit.skin(0.52, 0, 0.3, true);
@@ -411,6 +413,8 @@ export class BustExhibit implements Exhibit {
       r.push.copy(vel).sub(r.lastVel).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 900).applyAxisAngle(UP, -r.yaw);
       r.lastPos.copy(r.pos);
       r.lastVel.copy(vel);
+      // The phone being tilted or shaken pulls the other way from a shove: toward where things now fall.
+      r.push.sub(tmpA.copy(this.lean).applyAxisAngle(UP, -r.yaw));
       if (still) r.push.set(0, 0, 0);
 
       if (still) {
@@ -451,10 +455,12 @@ export class BustExhibit implements Exhibit {
 
     for (const r of this.live) {
       const [l, rt] = r.springs;
+      // Pushed by the phone, a breast rests off its place: then only its speed says whether it has settled.
+      const leaning = !still && this.lean.lengthSq() > 0;
       const moving =
-        l.held || rt.held || l.q.lengthSq() + rt.q.lengthSq() > 1e-6 || l.v.lengthSq() + rt.v.lengthSq() > 1e-3;
+        l.held || rt.held || (!leaning && l.q.lengthSq() + rt.q.lengthSq() > 1e-6) || l.v.lengthSq() + rt.v.lengthSq() > 1e-3;
       if (moving || r.dirty) {
-        if (!moving) {
+        if (!moving && !leaning) {
           l.q.set(0, 0, 0);
           rt.q.set(0, 0, 0);
         }
@@ -464,6 +470,11 @@ export class BustExhibit implements Exhibit {
       }
     }
     return busy;
+  }
+
+  /** A push on every model from the phone being tilted or shaken. */
+  sway(push: THREE.Vector3): void {
+    this.lean.copy(push);
   }
 
   nudge(_camera: THREE.Camera, strength: number): void {
