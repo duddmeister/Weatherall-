@@ -8,6 +8,8 @@ export type LabelKind = 'tick' | 'note' | Who;
 /** Where a label sits relative to its point: centred on it, or clear of it to the left or right. */
 export type Anchor = 'c' | 'l' | 'r';
 
+/** How tall a label is on screen, near enough, in pixels. */
+const TALL = 24;
 const SHIFT: Record<Anchor, string> = {
   c: 'translate(-50%, -50%)',
   l: 'translate(calc(-100% - 9px), -50%)',
@@ -27,6 +29,10 @@ interface Label {
   sy: number;
   text: string;
   kind: LabelKind;
+  /** Slid sideways when it would otherwise run off the edge of the picture. */
+  keep: boolean;
+  /** Its width on screen, measured when that is needed; 0 until then. */
+  w: number;
 }
 
 export interface Inks {
@@ -90,14 +96,16 @@ export class Guides {
     this.count++;
   }
 
-  label(pos: THREE.Vector3, text: string, kind: LabelKind, anchor: Anchor = 'c', dx = 0, dy = 0): void {
+  /** With `keep`, a label whose point is in the picture is slid sideways rather than run off its edge. */
+  label(pos: THREE.Vector3, text: string, kind: LabelKind, anchor: Anchor = 'c', dx = 0, dy = 0, keep = false): void {
     let l = this.labels[this.used];
     if (!l) {
       const el = document.createElement('span');
       this.host.appendChild(el);
-      l = { el, pos: new THREE.Vector3(), used: false, anchor, dx: 0, dy: 0, sx: 0, sy: 0, text, kind };
+      l = { el, pos: new THREE.Vector3(), used: false, anchor, dx: 0, dy: 0, sx: 0, sy: 0, text, kind, keep, w: 0 };
       this.labels.push(l);
     }
+    l.keep = keep;
     l.pos.copy(pos);
     l.anchor = anchor;
     l.dx = dx;
@@ -105,6 +113,7 @@ export class Guides {
     l.text = text;
     l.kind = kind;
     const cls = `mark mark-${kind}`;
+    if (l.el.className !== cls || l.el.textContent !== text) l.w = 0;
     if (l.el.className !== cls) l.el.className = cls;
     if (l.el.textContent !== text) l.el.textContent = text;
     l.used = true;
@@ -128,12 +137,31 @@ export class Guides {
     for (const l of this.labels) {
       if (!l.used) continue;
       this.v.copy(l.pos).project(camera);
-      const x = (this.v.x * 0.5 + 0.5) * width + l.dx;
-      const y = (-this.v.y * 0.5 + 0.5) * height + l.dy;
-      l.sx = x;
-      l.sy = y;
-      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${SHIFT[l.anchor]}`;
+      l.sx = (this.v.x * 0.5 + 0.5) * width + l.dx;
+      l.sy = (-this.v.y * 0.5 + 0.5) * height + l.dy;
+      if (!l.keep) l.el.style.transform = `translate(${l.sx.toFixed(1)}px, ${l.sy.toFixed(1)}px) ${SHIFT[l.anchor]}`;
     }
+    // A label that is to be kept in the picture: slid in from the edge, then lifted clear of any other it lands on.
+    for (const l of this.labels) {
+      if (!l.used || !l.keep) continue;
+      if (l.sx - l.dx >= 0 && l.sx - l.dx <= width) {
+        const left = this.left(l);
+        if (left + l.w > width - 6) l.sx -= left + l.w - (width - 6);
+        if (this.left(l) < 6) l.sx += 6 - this.left(l);
+        for (const o of this.labels) {
+          if (o === l || !o.used || o.kind === 'tick') continue;
+          const apart = this.left(l) > this.left(o) + o.w + 4 || this.left(o) > this.left(l) + l.w + 4;
+          if (!apart && Math.abs(l.sy - o.sy) < TALL + 3) l.sy = o.sy - TALL - 3;
+        }
+      }
+      l.el.style.transform = `translate(${l.sx.toFixed(1)}px, ${l.sy.toFixed(1)}px) ${SHIFT[l.anchor]}`;
+    }
+  }
+
+  /** Where a label's left-hand edge is on screen, measuring it the first time that is asked. */
+  private left(l: Label): number {
+    if (!l.w) l.w = l.el.offsetWidth;
+    return l.anchor === 'c' ? l.sx - l.w / 2 : l.anchor === 'l' ? l.sx - l.w - 9 : l.sx + 9;
   }
 
   /**

@@ -53,6 +53,8 @@ export interface Exhibit {
   theme(colors: { you: string; ref: string; refs: string[]; canal: string }): void;
   /** Advance by `dt` seconds. Returns true while anything is still moving. */
   update(dt: number, still: boolean): boolean;
+  /** A push on every model, in cm/s² in the scene's own directions: the phone being tilted or shaken. Nothing, to stop. */
+  sway(push: THREE.Vector3): void;
   frame(): Frame | null;
   draw(guides: Guides): void;
   pick(raycaster: THREE.Raycaster, camera: THREE.Camera): Drag | null;
@@ -129,6 +131,10 @@ export class Stage {
   private exhibit: Exhibit | null = null;
   /** An everyday object standing beside the models for scale, and the plinth that lifts it to their level. */
   private prop: { info: Prop; group: THREE.Group; unit: Unit } | null = null;
+  /** How the phone is pushing the models, in g along the screen's axes. */
+  private readonly tilt = new THREE.Vector3();
+  /** Called when a model is tapped. */
+  onTap: (() => void) | null = null;
   private readonly plinth: THREE.Mesh;
   /** Screen pixels per centimetre when the view is locked to real size, or null when it fits to the canvas. */
   private trueScale: number | null = null;
@@ -405,6 +411,15 @@ export class Stage {
     this.wake();
   }
 
+  /**
+   * Lean the models the way the phone is tilted, or shake them as it is shaken: which way things
+   * fall beyond straight down the screen, in g along the screen's own axes (see lib/tilt).
+   */
+  lean(x: number, y: number, z: number): void {
+    this.tilt.set(x, y, z);
+    this.wake();
+  }
+
   /** Give the models a push, for keyboard users and the first-run flourish. */
   nudge(strength = 1): void {
     this.exhibit?.nudge(this.camera, strength);
@@ -513,6 +528,8 @@ export class Stage {
     }
     const still = this.still.matches;
     let busy = this.pointers.size > 0;
+    // The phone's push is along the screen; the models feel it along whichever way the view is turned.
+    ex.sway(still ? sway.set(0, 0, 0) : sway.copy(this.tilt).applyQuaternion(this.camera.quaternion).multiplyScalar(981));
     if (ex.update(dt, still)) busy = true;
 
     if (ex.viewKey !== this.seenView) {
@@ -529,14 +546,8 @@ export class Stage {
       const p = this.prop;
       if (p) {
         const at = p.group.position;
-        this.guides.label(
-          new THREE.Vector3(at.x, at.y + p.info.height, at.z),
-          `${p.info.label}, ${len(p.info.height, p.unit)}`,
-          'note',
-          'c',
-          0,
-          -16,
-        );
+        // It stands at the edge of the picture, where a long name centred over it would run off the screen.
+        this.guides.label(new THREE.Vector3(at.x, at.y + p.info.height, at.z), `${p.info.label}, ${len(p.info.height, p.unit)}`, 'note', 'c', 0, -16, true);
       }
       this.guides.end();
       busy = true;
@@ -718,9 +729,12 @@ export class Stage {
     if (!g) return;
     this.grab = null;
     this.canvas.classList.remove('is-grabbing');
-    g.drag.end(allowTap && !g.moved && performance.now() - g.t < 350, this.camera);
+    const tap = allowTap && !g.moved && performance.now() - g.t < 350;
+    g.drag.end(tap, this.camera);
+    if (tap) this.onTap?.();
   }
 }
 
 const ndc = new THREE.Vector2();
 const look = new THREE.Vector3();
+const sway = new THREE.Vector3();

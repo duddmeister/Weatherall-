@@ -176,3 +176,18 @@ describe('which comparison a view with room for one shows', () => {
     expect(parseState({ bust: { extras: [{ id: 'c', kind: 'custom' }], beside: 7 } }).bust.beside).toBeNull();
   });
 });
+
+describe('moving with the phone', () => {
+  it('is on until it is switched off, and stays off', () => {
+    expect(defaults().motion).toBe(true);
+    expect(parseState({}).motion).toBe(true);
+    expect(parseState({ motion: false }).motion).toBe(false);
+    expect(parseState({ motion: 'no' }).motion).toBe(true);
+  });
+
+  it('keeps an everyday object that is one of those there are', () => {
+    expect(parseState({ prop: 'euro20' }).prop).toBe('euro20');
+    expect(parseState({ prop: 'tube' }).prop).toBe('tube');
+    expect(parseState({ prop: 'anvil' }).prop).toBeNull();
+  });
+});

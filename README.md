@@ -50,8 +50,14 @@ only thing stored is your own numbers in that browser's or app's local storage.
 - **Room to read, and room to look.** On a phone the models shrink to a strip while a section
   is scrolled down and come back when it is scrolled up, the strip is touched or another tab is
   chosen. A button gives the models the whole screen.
-- **Objects for scale.** A battery, tennis ball, bank card, drinks can, phone or wine bottle can
-  stand beside the models.
+- **Objects for scale.** Any of thirty-odd everyday things can stand beside the models:
+  batteries, balls, a bank card, banknotes, drinks cans, a disc, a pencil, bottles.
+- **Closest everyday objects.** A tab that names the object nearest to your numbers: as long
+  as, and as thick as, for the penis; holding as much as one breast. It gives the next one
+  down and up as well, and a button stands the object beside the models. For the penis there is
+  also the toilet roll test: whether it would go into the cardboard tube.
+- **A line-up of 100.** Under each bell curve, a hundred bars in order of size with yours
+  standing where it belongs: those smaller than you tinted, a dot on your own.
 - **Differences**, absolute and as a percentage, including volume, and **percentiles** for both
   measurements with a bell curve you can scrub.
 - **Fit results.** A condom size from erect girth; for bras, the nearest size, sister sizes, a
@@ -82,6 +88,9 @@ only thing stored is your own numbers in that browser's or app's local storage.
   phone's language when it has it, and the choice can be changed under Models.
 - **Touchable models**: drag to bend or move them and let go to watch them spring back, tap to knock
   them, drag the background to orbit, pinch or scroll to zoom, double-tap to reset.
+- **They move with the phone.** Tilt it and they lean and hang to that side; shake it and they
+  are shaken. A tap on a model gives a short buzz. It can be switched off under Models, and is
+  off for anyone who has asked their phone for less motion.
 - **A skin tone for each model.** Six to choose from: yours on the You tab, the comparison's on
   the Compare tab, and one on each further comparison. A model that has not been given one
   takes yours.
@@ -117,7 +126,11 @@ updates itself.
 - **Versions** are `<shell>.<build>.0`. `<build>` is the commit count, so it only goes up.
   `<shell>` is `android/shell-version`: raise it by hand when the native project changes (a new
   plugin, a Capacitor upgrade, a manifest change). Installed copies then say a new APK is needed
-  instead of taking a web bundle that their shell cannot run.
+  instead of taking a web bundle that their shell cannot run. A change that only adds something
+  the page can do without need not raise it. The buzz when a model is tapped is one: it needs
+  the `VIBRATE` permission, which was added to the manifest without raising the number, so a
+  copy installed before then keeps updating as usual and simply does not buzz until a newer APK
+  is installed over it.
 - **Signing:** by default builds are signed with `android/app/debug.keystore`, a debug key kept
   in the repo so that a new APK installs over the old one. It is public by design, which means
   anyone could build an APK that Android would accept as an update to this app. That is a small
@@ -314,6 +327,38 @@ One line under "Flaccid to erect". The cut-off is from Yafi et al. 2018 (*Int J 
 length from flaccid to erect was 4.0 cm, and the authors called a gain of 4.0 cm or more a
 "grower" (26% of the men) and less a "shower". It is one clinic's sample and one arbitrary line,
 and the app says so.
+
+### Everyday objects
+
+The sizes behind "closest everyday objects" and the objects for scale are in `src/scene/props.ts`.
+Where a size is fixed by a standard or by the rules of a game, that is the size used:
+
+- **Batteries**: IEC 60086, the largest each may be. AAA 10.5 × 44.5 mm, AA 14.5 × 50.5 mm,
+  C 26.2 × 50 mm, D 34.2 × 61.5 mm.
+- **Balls**: table tennis 40 mm (ITTF); golf no less than 42.67 mm (R&A and USGA); pool 57.15 mm
+  (WPA); tennis 65.4 to 68.6 mm (ITF); baseball 22.9 to 23.5 cm round (MLB); softball 30.5 cm round.
+- **Bank card**: ISO/IEC 7810 ID-1, 85.60 × 53.98 mm.
+- **Banknotes**: euro notes from the European Central Bank's specification (€5 120 × 62 mm, €10
+  127 × 67, €20 133 × 72, €50 140 × 77); sterling from the Bank of England's pages for its polymer
+  notes (£5 125 × 65 mm, £10 132 × 69, £20 139 × 73, £50 146 × 77); the US bill is 6.14 × 2.61 in.
+- **CD or DVD**: 120 mm across.
+
+The rest are typical sizes and the app says so beside each: drinks cans, a wine cork, a wine
+bottle, water bottles, a pencil, a phone. Cans and bottles are matched to a breast by what they
+hold, which is exact, and balls by their own volume. Water bottles are drawn at a typical size
+and are not offered as a match for a length.
+
+**The toilet roll test** has no standard behind it. Makers and sellers quote a tube's inside
+width anywhere from about 3.8 to 5 cm. The app takes 4 to 4.5 cm as the usual range, which is
+12.6 to 14.1 cm round; that range is a judgement from those figures, not a measured one. The app answers in three steps: thinner than the narrowest, it would go in; between the
+two, it depends on the roll; thicker than the widest, it would not. It calls it a party trick.
+
+### The line-up of 100
+
+The hundred are not a hundred measured people. They are the middle of each hundredth of the same
+bell curve the percentile comes from, so the row and the percentile always agree, and the figure
+says so underneath. Each bar's height is that person's size measured from zero, which is why the
+row rises gently: the largest of a hundred is under twice the smallest.
 
 ### Breast mode
 

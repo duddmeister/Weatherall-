@@ -26,6 +26,7 @@ import {
 } from './native';
 import { chosen, lang, LANGS, setLang, t, translateDom, type Lang } from './i18n';
 import { toCsv } from './lib/export';
+import { screenGravity, Tilt } from './lib/tilt';
 import { backupAll, openCodeIn, showText } from './ui/codes';
 import { drawSummary } from './ui/summary';
 import { BUILD, checkForUpdate, isApp, type UpdateState } from './update';
@@ -137,6 +138,46 @@ pick(el.mode, (v) => app.update((s) => (s.mode = v as ModeId)));
 pick(el.unit, (v) => app.update((s) => (s.unit = v as AppState['unit'])));
 pick(el.views, (v) => modes[app.state.mode].setView(v));
 el.guides.addEventListener('change', () => app.update((s) => (s.guides = el.guides.checked)));
+
+// ── Moving with the phone: tilt it and the models lean, shake it and they shake ──
+
+const motion = { row: $('motion-row'), box: $<HTMLInputElement>('motion') };
+const tilt = new Tilt();
+let lastReading = 0;
+// An iPhone reports the fall where others report the force against it, and asks its owner before a
+// page may read the sensor at all: nothing arrives until then, so there the setting is offered unasked.
+const falls = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const asks = (globalThis.DeviceMotionEvent as { requestPermission?: () => Promise<string> } | undefined)?.requestPermission;
+if (asks && falls) motion.row.hidden = false;
+addEventListener('devicemotion', (e) => {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x === null || a.y === null || a.z === null) return;
+  // Only a device that has the sensor is offered the setting.
+  motion.row.hidden = false;
+  if (!app.state.motion) return;
+  const now = performance.now();
+  const dt = lastReading ? (now - lastReading) / 1000 : 0;
+  lastReading = now;
+  const falling = screenGravity({ x: a.x, y: a.y, z: a.z }, screen.orientation?.angle ?? 0, falls);
+  if (tilt.read(falling, dt)) stage?.lean(tilt.lean.x, tilt.lean.y, tilt.lean.z);
+});
+motion.box.addEventListener('change', () => {
+  const on = motion.box.checked;
+  if (on && asks) void asks.call(DeviceMotionEvent).catch(() => undefined);
+  app.update((s) => (s.motion = on));
+  if (!on && tilt.rest()) stage?.lean(0, 0, 0);
+});
+// A tap on a model gives a short buzz, where the phone can.
+if (stage) {
+  stage.onTap = () => {
+    if (!app.state.motion) return;
+    try {
+      navigator.vibrate?.(12);
+    } catch {
+      // Not every browser allows it.
+    }
+  };
+}
 
 el.prop.innerHTML =
   `<option value="">${t('None')}</option>` + PROPS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
@@ -390,6 +431,7 @@ function render(): void {
   mark(el.unit, s.unit);
   mark(el.views, mode.view());
   el.guides.checked = s.guides;
+  motion.box.checked = s.motion;
   el.prop.value = s.prop ?? '';
   const real = s.trueSize && s.pxPerCm !== null;
   // Real size has the whole screen to itself already.
