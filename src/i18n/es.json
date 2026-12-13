@@ -209,7 +209,7 @@
  "Paste a code here, or take a picture of the square code shown on the other phone.": "Pega un código aquí, o toma una foto del código cuadrado que se muestra en el otro teléfono.",
  "Pause": "Pausar",
  "Penis": "Pene",
- "Percentiles further down still come from a study:": "Los percentiles de más abajo siguen saliendo de un estudio:",
+ "Percentiles, on their own tab, still come from a study:": "Los percentiles, en su propia pestaña, siguen saliendo de un estudio:",
  "Phone, 6.1 in screen": "Teléfono, pantalla de 6,1 in",
  "Pick the size you wear to check it against your measurements.": "Elige la talla que usas para compararla con tus medidas.",
  "Play": "Reproducir",
@@ -587,5 +587,9 @@
  "Whether the comparison is shown circumcised": "Si la comparación se muestra circuncidada",
  "Your own numbers": "Tus propias cifras",
  "under-bust / bust, {0}": "bajo busto / busto, {0}",
- "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "El perímetro es la distancia alrededor. De lado a lado son unos {0} en tu caso y {1} en la comparación; por eso una diferencia de perímetro parece menor que su cifra."
+ "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "El perímetro es la distancia alrededor. De lado a lado son unos {0} en tu caso y {1} en la comparación; por eso una diferencia de perímetro parece menor que su cifra.",
+ "Difference": "Diferencia",
+ "Percentile": "Percentil",
+ "About": "Acerca de",
+ "Sections": "Secciones"
 }

@@ -3,6 +3,7 @@ import { ordinal, percentile, percentileLabel, Z90, zScore } from '../lib/stats'
 import { decimals, fixed, fromCm, len, num, raw, toCm, type Unit } from '../lib/units';
 import { renderDistribution } from './chart';
 import { renderHistory, type Track } from './history';
+import { TONES } from '../state';
 
 /** Call `onPick` with the data-v of whichever button in the group is pressed. */
 export function pick(group: HTMLElement, onPick: (value: string) => void): void {
@@ -20,6 +21,27 @@ export function mark(group: HTMLElement, value: string): void {
 }
 
 const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
+
+/** The skin tones as a row of round buttons, each with data-v set to its colour. */
+const toneButtons = (): string =>
+  TONES.map((tone, i) => `<button type="button" data-v="${tone}" style="--tone:${tone}" aria-label="${t`Tone ${i + 1} of ${TONES.length}`}"></button>`).join('');
+
+/** A row for choosing the skin tone of one model. */
+export class TonePicker {
+  readonly el = document.createElement('div');
+  private readonly group: HTMLElement;
+
+  constructor(onPick: (tone: string) => void) {
+    this.el.className = 'look-row';
+    this.el.innerHTML = `<span>${t('Skin tone')}</span><div class="tones" role="group" aria-label="${t('Skin tone')}">${toneButtons()}</div>`;
+    this.group = this.el.querySelector<HTMLElement>('.tones')!;
+    pick(this.group, onPick);
+  }
+
+  update(tone: string): void {
+    mark(this.group, tone);
+  }
+}
 
 export interface SizeValue {
   value: number;
@@ -137,6 +159,8 @@ export interface ExtraRow {
   fields?: { key: string; label: string; value: number; limits: [number, number] }[];
   /** Circumcised or not, in the mode that has that. */
   cut?: boolean;
+  /** The skin tone of its model. */
+  tone: string;
 }
 
 /** A group of things one of the further comparisons can be. */
@@ -166,6 +190,7 @@ export class ExtrasList {
       onChoose: (id: string, choice: string) => void;
       onField: (id: string, key: string, cm: number) => void;
       onCut?: (id: string, cut: boolean) => void;
+      onTone: (id: string, tone: string) => void;
     },
   ) {
     this.el.className = 'extras';
@@ -185,7 +210,9 @@ export class ExtrasList {
       if (!id) return;
       if (hit.closest('.extra-x')) return o.onRemove(id);
       const way = hit.closest<HTMLButtonElement>('button[data-v]');
-      if (way) o.onCut?.(id, way.dataset.v === 'cut');
+      if (!way) return;
+      if (way.closest('.tones')) o.onTone(id, way.dataset.v!);
+      else o.onCut?.(id, way.dataset.v === 'cut');
     });
     this.list.addEventListener('change', (e) => {
       const id = idOf(e.target);
@@ -270,6 +297,7 @@ export class ExtrasList {
               <button type="button" class="extra-x" aria-label="${t('Remove this comparison')}">×</button>
             </div>
             ${fields}${cut}
+            <div class="tones tones-mini" role="group" aria-label="${t('Skin tone')}">${toneButtons()}</div>
           </div>`;
         })
         .join('');
@@ -298,6 +326,7 @@ export class ExtrasList {
       }
       const seg = el.querySelector<HTMLElement>('.seg');
       if (seg && r.cut !== undefined) mark(seg, r.cut ? 'cut' : 'uncut');
+      mark(el.querySelector<HTMLElement>('.tones')!, r.tone);
     });
   }
 }

@@ -8,7 +8,7 @@ import type { App, Mode } from './modes/mode';
 import { PenisMode } from './modes/penis';
 import { PROPS } from './scene/props';
 import { Stage } from './scene/stage';
-import { clear, defaults, load, save, TONES, type AppState, type ModeId } from './state';
+import { clear, defaults, load, save, type AppState, type ModeId } from './state';
 import { mark, pick } from './ui/kit';
 import {
   askFingerprint,
@@ -40,7 +40,6 @@ const el = {
   hint: $('hint'),
   panel: $('mode-panel'),
   scroller: $('panel'),
-  tones: $('tones'),
   guides: $<HTMLInputElement>('guides'),
   prop: $<HTMLSelectElement>('prop'),
   trueToggle: $<HTMLButtonElement>('true-toggle'),
@@ -133,14 +132,10 @@ language.addEventListener('change', () => setLang((language.value || null) as La
 el.mode.innerHTML = Object.values(modes)
   .map((m) => `<button type="button" data-v="${m.id}">${m.label}</button>`)
   .join('');
-el.tones.innerHTML = TONES.map(
-  (tone, i) => `<button type="button" data-v="${tone}" style="--tone:${tone}" aria-label="${t`Tone ${i + 1} of ${TONES.length}`}"></button>`,
-).join('');
 
 pick(el.mode, (v) => app.update((s) => (s.mode = v as ModeId)));
 pick(el.unit, (v) => app.update((s) => (s.unit = v as AppState['unit'])));
 pick(el.views, (v) => modes[app.state.mode].setView(v));
-pick(el.tones, (v) => app.update((s) => (s.tone = v)));
 el.guides.addEventListener('change', () => app.update((s) => (s.guides = el.guides.checked)));
 
 el.prop.innerHTML =
@@ -303,6 +298,67 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && full) setFull(false);
 });
 
+// ── The cards as tabs: one section at a time, and a row of names to move between them ──
+
+const tabs = $('tabs');
+/** Every section there is: the mode's own, then the ones every mode shares. */
+const sections = (): HTMLElement[] => [...el.scroller.querySelectorAll<HTMLElement>(':scope > #mode-panel > .card, :scope > .card, :scope > .foot')];
+const sectionId = (section: HTMLElement): string => section.getAttribute('aria-labelledby') ?? section.id;
+/** A section's short name for its tab: one it gives itself, or else its heading. */
+const sectionName = (section: HTMLElement): string =>
+  (section.querySelector('.tab-name') ?? section.querySelector('h2'))?.textContent?.trim() ?? '';
+
+function buildTabs(): void {
+  tabs.innerHTML = sections()
+    .map((section) => {
+      const id = sectionId(section);
+      section.setAttribute('role', 'tabpanel');
+      return `<button type="button" role="tab" id="tab-${id}" data-v="${id}">${sectionName(section)}</button>`;
+    })
+    .join('');
+}
+
+/** Show the section whose tab is chosen, or the first if that one is not there. */
+function showTab(): void {
+  const all = sections();
+  const want = app.state.tab[app.state.mode];
+  const open = all.some((section) => sectionId(section) === want) ? want : sectionId(all[0]);
+  for (const section of all) section.classList.toggle('is-off', sectionId(section) !== open);
+  for (const tab of tabs.querySelectorAll<HTMLButtonElement>('button')) {
+    const on = tab.dataset.v === open;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    // Keep the chosen one in sight in the row, without moving the page.
+    if (on && tabs.dataset.open !== open) {
+      const left = tab.offsetLeft - tabs.offsetLeft;
+      if (left < tabs.scrollLeft + 24 || left + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth - 24) {
+        tabs.scrollLeft = left - (tabs.clientWidth - tab.offsetWidth) / 2;
+      }
+    }
+  }
+  tabs.dataset.open = open;
+}
+
+const openTab = (id: string) => {
+  if (app.state.tab[app.state.mode] === id) return;
+  app.update((s) => (s.tab[s.mode] = id));
+  // A new section starts at its top, with the models back in view above it.
+  el.scroller.scrollTop = 0;
+  setSmall(false);
+};
+pick(tabs, openTab);
+// Left and right move along the row, as tabs do.
+tabs.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const all = [...tabs.querySelectorAll<HTMLButtonElement>('button')];
+  const at = all.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+  const next = all[(at + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+  if (!next) return;
+  e.preventDefault();
+  openTab(next.dataset.v!);
+  tabs.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+});
+
 function render(): void {
   const s = app.state;
   const mode = modes[s.mode];
@@ -320,11 +376,12 @@ function render(): void {
     el.smallPrint.textContent = mode.smallPrint();
     if (!first) el.scroller.scrollTop = 0;
     if (stage && mode.exhibit) stage.show(mode.exhibit);
+    buildTabs();
   }
+  showTab();
 
   mark(el.mode, s.mode);
   mark(el.unit, s.unit);
-  mark(el.tones, s.tone);
   mark(el.views, mode.view());
   el.guides.checked = s.guides;
   el.prop.value = s.prop ?? '';

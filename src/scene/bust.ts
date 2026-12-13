@@ -23,6 +23,8 @@ export interface BustData {
   user: BustSize;
   /** What it is compared against, the main one first: one to six. */
   refs: BustSize[];
+  /** The skin tone of each of those, in the same order. */
+  tones: string[];
   /** Applies to the user's model only; the others stay even. */
   form: BustForm;
   unit: Unit;
@@ -63,6 +65,8 @@ interface Rig {
   dirty: boolean;
   /** Not yet shown in the view in use: when it is, it starts in its place. */
   fresh: boolean;
+  /** The skin tone it was last given. */
+  tone: string;
 }
 
 const spring = (): Spring => ({
@@ -114,7 +118,6 @@ export class BustExhibit implements Exhibit {
       const plinth = new THREE.Mesh(this.kit.disc, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
       plinth.castShadow = true;
       this.root.add(group, plinth);
-      if (this.data) torso.setTone(this.data.tone);
       this.rigs.push({
         torso,
         group,
@@ -131,21 +134,23 @@ export class BustExhibit implements Exhibit {
         reach: 2,
         dirty: true,
         fresh: true,
+        tone: '',
       });
     }
     this.paint();
   }
 
   set(data: BustData): void {
-    const prev = this.data;
     this.data = data;
     this.ensure(1 + Math.max(1, data.refs.length));
-    if (!prev || prev.tone !== data.tone) {
-      for (const r of this.rigs) {
-        r.torso.setTone(data.tone);
-        r.dirty = true;
-      }
-    }
+    // Each model in its own skin tone.
+    this.rigs.forEach((r, i) => {
+      const tone = i === 0 ? data.tone : (data.tones[i - 1] ?? data.tone);
+      if (tone === r.tone) return;
+      r.tone = tone;
+      r.torso.setTone(tone);
+      r.dirty = true;
+    });
     this.viewKey = data.view;
     // One that has just been added appears at its size; only a change to one glides.
     const wanted = [data.user, ...data.refs];

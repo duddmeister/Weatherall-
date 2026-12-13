@@ -209,7 +209,7 @@
  "Paste a code here, or take a picture of the square code shown on the other phone.": "Collez un code ici, ou prenez en photo le code carré affiché sur l’autre téléphone.",
  "Pause": "Pause",
  "Penis": "Pénis",
- "Percentiles further down still come from a study:": "Les centiles plus bas proviennent toujours d’une étude :",
+ "Percentiles, on their own tab, still come from a study:": "Les centiles, dans leur propre onglet, proviennent toujours d’une étude :",
  "Phone, 6.1 in screen": "Téléphone, écran de 6,1 pouces",
  "Pick the size you wear to check it against your measurements.": "Choisissez la taille que vous portez pour la comparer à vos mesures.",
  "Play": "Lecture",
@@ -587,5 +587,9 @@
  "Whether the comparison is shown circumcised": "Si la comparaison est montrée circoncise",
  "Your own numbers": "Vos propres chiffres",
  "under-bust / bust, {0}": "dessous de poitrine / poitrine, {0}",
- "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "La circonférence est la distance tout autour. D’un côté à l’autre, cela fait environ {0} pour vous et {1} pour la comparaison ; c’est pourquoi une différence de circonférence paraît plus petite que son chiffre."
+ "Girth is the distance round. From side to side that is about {0} for you and {1} for the comparison, which is why a difference in girth looks smaller than its number.": "La circonférence est la distance tout autour. D’un côté à l’autre, cela fait environ {0} pour vous et {1} pour la comparaison ; c’est pourquoi une différence de circonférence paraît plus petite que son chiffre.",
+ "Difference": "Différence",
+ "Percentile": "Centile",
+ "About": "À propos",
+ "Sections": "Sections"
 }
